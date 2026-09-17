@@ -14,6 +14,8 @@ map("n", "<C-w>", "<Cmd>BufferClose<CR>", opts)
 map("i", "<C-s>", "<C-o>:w<CR>", opts)
 map("n", "<C-s>", ":w<CR>", opts)
 
+map("n", "<leader>a", "<cmd>AerialToggle!<CR>", opts)
+
 -- Move selected lines up/down
 vim.keymap.set("v", "<A-d>", ":m '>+1<CR>gv=gv")
 vim.keymap.set("v", "<A-e>", ":m '<-2<CR>gv=gv")
