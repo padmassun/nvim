@@ -30,7 +30,7 @@ keymap("n", "<leader>tc", "<cmd>Cppath<CR>", { desc = "Copy 'cd && python <file>
 
 local terminal_keymaps_group = vim.api.nvim_create_augroup("user_terminal_keymaps", { clear = true })
 
--- Window movement in every terminal, including AI CLI splits (sidekick)
+-- Window movement in every terminal, including the Claude Code split
 vim.api.nvim_create_autocmd("TermOpen", {
   group = terminal_keymaps_group,
   pattern = "term://*",
@@ -44,7 +44,7 @@ vim.api.nvim_create_autocmd("TermOpen", {
   end,
 })
 
--- <Esc>/jk leave terminal mode only in ToggleTerm, so TUIs like the Copilot CLI still receive <Esc>
+-- <Esc>/jk leave terminal mode only in ToggleTerm, so TUIs like the Claude CLI still receive <Esc>
 vim.api.nvim_create_autocmd("TermOpen", {
   group = terminal_keymaps_group,
   pattern = "term://*toggleterm#*",

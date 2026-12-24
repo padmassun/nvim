@@ -22,8 +22,7 @@ return {
   { import = "astrocommunity.split-and-window.edgy-nvim" },
   { import = "astrocommunity.recipes.auto-session-restore" },
   { import = "astrocommunity.bars-and-lines.lualine-nvim" },
-  { import = "astrocommunity.completion.blink-copilot" },
-  { import = "astrocommunity.ai.sidekick-nvim" },
+  { import = "astrocommunity.ai.claudecode-nvim" },
   -- import/override with your plugins folder
   { import = "astrocommunity.recipes.astrolsp-no-insert-inlay-hints" },
 }
