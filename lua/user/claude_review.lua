@@ -51,11 +51,15 @@ local function read_json(path)
 end
 
 -- The files of a session that differ from their original
-local function changed_files(session_folder)
+-- session: { records_folder, only_files_in }, where only_files_in is optional
+local function changed_files(session)
   local changes = {}
-  for _, record_file in ipairs(vim.fn.glob(session_folder .. "/*.json", true, true)) do
+  for _, record_file in ipairs(vim.fn.glob(session.records_folder .. "/*.json", true, true)) do
     local record = read_json(record_file)
-    if record and record.path then
+    local is_wanted = record
+      and record.path
+      and (not session.only_files_in or vim.fs.relpath(session.only_files_in, record.path))
+    if is_wanted then
       local original_file = record_file:gsub("%.json$", ".orig")
       local original = record.existed and read_file(original_file) or nil
       local current = read_file(record.path)
@@ -78,18 +82,22 @@ local function changed_files(session_folder)
 end
 
 -- All sessions with changes, newest first. With `folder`, only those started in that folder.
+-- Sessions with changes, the newest first. With a folder: only sessions that were started in it, in
+-- a folder above it or in a folder below it. From a folder above, only the files in "folder" count.
 local function sessions_with_changes(folder)
   local sessions = {}
   for _, session_file in ipairs(vim.fn.glob(cache_folder .. "/*/session.json", true, true)) do
-    local session = read_json(session_file)
-    if session and (not folder or session.folder == folder) then
-      local session_folder = vim.fs.dirname(session_file)
-      local changes = changed_files(session_folder)
+    local info = read_json(session_file)
+    local started_above = info and folder and info.folder ~= folder and vim.fs.relpath(info.folder, folder) ~= nil
+    if info and (not folder or started_above or vim.fs.relpath(folder, info.folder)) then
+      local records_folder = vim.fs.dirname(session_file)
+      local session = { records_folder = records_folder, only_files_in = started_above and folder or nil }
+      local changes = changed_files(session)
       if #changes > 0 then
-        local status = vim.uv.fs_stat(session_folder)
+        local status = vim.uv.fs_stat(records_folder)
         table.insert(sessions, {
-          session_folder = session_folder,
-          folder = session.folder,
+          session = session,
+          folder = info.folder,
           time = status and status.mtime.sec or 0,
           file_count = #changes,
         })
@@ -166,18 +174,18 @@ local function open_scratch_buffer(lines, filetype)
 end
 
 -- Goes back to the list when a file is done
-local function finish_review_of_file(session_folder)
+local function finish_review_of_file(session)
   close_diff_tab()
-  if #changed_files(session_folder) > 0 then
-    show_session(session_folder)
+  if #changed_files(session) > 0 then
+    show_session(session)
   else
     notify "All changes are reviewed"
   end
 end
 
 -- The files that a diff can show, and the position of one of them
-local function files_with_diff(session_folder, path)
-  local changes = vim.tbl_filter(function(change) return change.status ~= "deleted" end, changed_files(session_folder))
+local function files_with_diff(session, path)
+  local changes = vim.tbl_filter(function(change) return change.status ~= "deleted" end, changed_files(session))
   for index, change in ipairs(changes) do
     if change.path == path then return changes, index end
   end
@@ -186,13 +194,13 @@ end
 
 -- Original on the left, current file on the right, in a new tab.
 -- Starts at the first change, or at the last one with start_at_end.
-local function open_diff(change, session_folder, start_at_end)
+local function open_diff(change, session, start_at_end)
   if change.status == "deleted" then
     notify("This file no longer exists. Press R in the list to restore it.", vim.log.levels.WARN)
     return
   end
   vim.cmd.tabedit(vim.fn.fnameescape(change.path))
-  vim.t.claude_review = { path = change.path, session_folder = session_folder }
+  vim.t.claude_review = { path = change.path, session = session }
   local after_window, after_buffer = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
   local line_break = vim.bo.fileformat == "dos" and "\r\n" or "\n"
   local original = (change.original or ""):gsub("\r\n", "\n")
@@ -205,8 +213,8 @@ local function open_diff(change, session_folder, start_at_end)
   vim.api.nvim_win_set_buf(before_window, before_buffer)
   vim.cmd.diffthis()
   vim.api.nvim_set_current_win(after_window)
-  local files, position = files_with_diff(session_folder, change.path)
-  local deleted_count = #changed_files(session_folder) - #files
+  local files, position = files_with_diff(session, change.path)
+  local deleted_count = #changed_files(session) - #files
   local files_left = ("file %d of %d left"):format(position, #files)
   if deleted_count > 0 then files_left = files_left .. (", and %d deleted"):format(deleted_count) end
   set_diff_titles(before_window, after_window, change.path, files_left)
@@ -239,10 +247,10 @@ local function open_diff(change, session_folder, start_at_end)
     end,
     finish = function()
       forget(change)
-      finish_review_of_file(session_folder)
+      finish_review_of_file(session)
     end,
     open_other_file = function(direction)
-      local current_files, current_position = files_with_diff(session_folder, change.path)
+      local current_files, current_position = files_with_diff(session, change.path)
       local other = current_files[current_position + direction]
       if not other then return false end
       if vim.bo[after_buffer].modified then
@@ -250,7 +258,7 @@ local function open_diff(change, session_folder, start_at_end)
         return true
       end
       close_diff_tab()
-      open_diff(other, session_folder, direction < 0)
+      open_diff(other, session, direction < 0)
       return true
     end,
   }
@@ -273,8 +281,8 @@ local function diff_text(change)
 end
 
 -- Returns true when the user confirmed
-local function keep_all(session_folder)
-  local changes = changed_files(session_folder)
+local function keep_all(session)
+  local changes = changed_files(session)
   local question = ("Keep all changes in %d files? Their originals are deleted."):format(#changes)
   if #changes == 0 or vim.fn.confirm(question, "&Yes\n&No", 2) ~= 1 then return false end
   vim.tbl_map(forget, changes)
@@ -283,8 +291,8 @@ local function keep_all(session_folder)
 end
 
 -- Returns true when the user confirmed. Files that could not be restored stay in the list.
-local function restore_all(session_folder)
-  local changes = changed_files(session_folder)
+local function restore_all(session)
+  local changes = changed_files(session)
   if #changes == 0 then return false end
   local new_count = #vim.tbl_filter(function(change) return change.status == "new" end, changes)
   local question = ("Restore the originals of %d files, and delete %d files that Claude created?"):format(
@@ -297,7 +305,7 @@ local function restore_all(session_folder)
   return true
 end
 
-function show_session(session_folder)
+function show_session(session)
   local function find_items()
     return vim.tbl_map(function(change)
       local name = vim.fn.fnamemodify(change.path, ":~:.")
@@ -307,17 +315,17 @@ function show_session(session_folder)
         change = change,
         preview = { text = diff_text(change), ft = "diff" },
       }
-    end, changed_files(session_folder))
+    end, changed_files(session))
   end
 
   local function list_title()
-    local count = #changed_files(session_folder)
+    local count = #changed_files(session)
     local files_left = count == 1 and "1 file left" or ("%d files left"):format(count)
     return files_left .. " Enter: diff K/A: keep R/D: restore"
   end
 
   local function refresh(picker)
-    if #changed_files(session_folder) == 0 then
+    if #changed_files(session) == 0 then
       picker:close()
       notify "All changes are reviewed"
     else
@@ -339,7 +347,7 @@ function show_session(session_folder)
     end,
     confirm = function(picker, item)
       picker:close()
-      if item then vim.schedule(function() open_diff(item.change, session_folder) end) end
+      if item then vim.schedule(function() open_diff(item.change, session) end) end
     end,
     actions = {
       keep_change = function(picker, item)
@@ -348,10 +356,10 @@ function show_session(session_folder)
         refresh(picker)
       end,
       keep_all_changes = function(picker)
-        if keep_all(session_folder) then picker:close() end
+        if keep_all(session) then picker:close() end
       end,
       restore_all_originals = function(picker)
-        if restore_all(session_folder) then refresh(picker) end
+        if restore_all(session) then refresh(picker) end
       end,
       restore_original = function(picker, item)
         if item and restore(item.change) then refresh(picker) end
@@ -386,7 +394,7 @@ function M.show_changes()
     notify "No changes to review from Claude in this folder"
     return
   end
-  show_session(newest.session_folder)
+  show_session(newest.session)
 end
 
 -- The edits that Claude proposed and that wait for an answer, by the plugin's name for the diff
@@ -435,10 +443,10 @@ local function current_proposal()
   if vim.tbl_count(pending) == 1 then return next(pending) end
 end
 
-local function newest_session_folder()
-  if vim.t.claude_review then return vim.t.claude_review.session_folder end
+local function newest_session()
+  if vim.t.claude_review then return vim.t.claude_review.session end
   local newest = sessions_with_changes(vim.uv.fs_realpath(vim.fn.getcwd()))[1]
-  return newest and newest.session_folder
+  return newest and newest.session
 end
 
 -- One file: answers the proposed edit, or else keeps or restores the current file of the review list
@@ -450,9 +458,9 @@ local function answer_current(accept)
   end
 
   local review = vim.t.claude_review
-  local session_folder = newest_session_folder()
+  local session = newest_session()
   local path = review and review.path or vim.uv.fs_realpath(vim.api.nvim_buf_get_name(0))
-  for _, change in ipairs(session_folder and changed_files(session_folder) or {}) do
+  for _, change in ipairs(session and changed_files(session) or {}) do
     if change.path == path then
       if accept then
         forget(change)
@@ -460,7 +468,7 @@ local function answer_current(accept)
       elseif not restore(change) then
         return
       end
-      if review then finish_review_of_file(session_folder) end
+      if review then finish_review_of_file(session) end
       return
     end
   end
@@ -479,13 +487,13 @@ local function answer_all(accept)
     return
   end
 
-  local session_folder = newest_session_folder()
-  if not session_folder then
+  local session = newest_session()
+  if not session then
     notify "No changes from Claude in this folder"
     return
   end
   local answer = accept and keep_all or restore_all
-  if answer(session_folder) then close_diff_tab() end
+  if answer(session) then close_diff_tab() end
 end
 
 function M.accept_current() answer_current(true) end
@@ -577,7 +585,7 @@ function M.choose_session()
       return ("%s  %s  (%d files)"):format(os.date("%d %b %H:%M", session.time), folder, session.file_count)
     end,
   }, function(session)
-    if session then show_session(session.session_folder) end
+    if session then show_session(session.session) end
   end)
 end
 

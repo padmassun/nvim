@@ -37,15 +37,15 @@ def write_json(path, data):
     os.replace(temporary_path, path)
 
 
-def main():
-    call = json.load(sys.stdin)
-    tool_input = call.get("tool_input") or {}
-    file_path = tool_input.get("file_path") or tool_input.get("notebook_path")
-    session_id = os.path.basename(call.get("session_id") or "")
-    if not file_path or not session_id:
-        return
-    file_path = os.path.realpath(os.path.join(call.get("cwd") or os.getcwd(), os.path.expanduser(file_path)))
+def project_folder_of(call):
+    return os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or call.get("cwd") or os.getcwd())
 
+
+def open_session(call):
+    """Returns the folder for the records of this session, or None without a session id."""
+    session_id = os.path.basename(call.get("session_id") or "")
+    if not session_id:
+        return None
     os.umask(0o077)  # the copies can hold private content, so only this user may read them
     session_folder = os.path.join(CACHE_FOLDER, session_id)
     if not os.path.isdir(session_folder):
@@ -53,10 +53,27 @@ def main():
         delete_old_sessions()
     session_file = os.path.join(session_folder, "session.json")
     if not os.path.exists(session_file):
-        project_folder = os.environ.get("CLAUDE_PROJECT_DIR") or call.get("cwd") or os.getcwd()
-        write_json(session_file, {"folder": os.path.realpath(project_folder)})
+        write_json(session_file, {"folder": project_folder_of(call)})
+    return session_folder
 
-    record = os.path.join(session_folder, hashlib.sha1(file_path.encode()).hexdigest())
+
+def record_path(session_folder, file_path):
+    """Path of a record without its extension."""
+    return os.path.join(session_folder, hashlib.sha1(os.fsencode(file_path)).hexdigest())
+
+
+def main():
+    call = json.load(sys.stdin)
+    tool_input = call.get("tool_input") or {}
+    file_path = tool_input.get("file_path") or tool_input.get("notebook_path")
+    if not file_path:
+        return
+    file_path = os.path.realpath(os.path.join(call.get("cwd") or os.getcwd(), os.path.expanduser(file_path)))
+    session_folder = open_session(call)
+    if not session_folder:
+        return
+
+    record = record_path(session_folder, file_path)
     if os.path.exists(record + ".json"):
         return  # already recorded: only the content before the first edit counts
     existed = os.path.isfile(file_path)

@@ -86,9 +86,18 @@ curl -fsSL https://claude.ai/install.sh | bash
 
 Run `claude` once in a terminal to sign in.
 
-To review the files that Claude changed in a session (`<Leader>al`), also in folders without git, add this
-hook to the `PreToolUse` list in `~/.claude/settings.json`. It keeps a copy of each file before Claude first
-edits it, in `~/.cache/claude-changes`, for 14 days.
+To review the files that Claude changed in a session (`<Leader>al`), also in folders without git, add these
+hooks to `~/.claude/settings.json`. Keep the hooks that are already there.
+
+- `record_original.py` keeps a copy of each file before Claude first edits it, in `~/.cache/claude-changes`.
+- `record_shell_changes.py` finds files that Claude changes through shell commands. It keeps a copy of the
+  project folder in `~/.cache/claude-snapshots`, without files over 2 MB, logs, `.git`, `node_modules` and
+  Python environments. It does nothing in folders with more than 50,000 files or 1 GB.
+
+Both delete copies that were not used for 14 days.
+
+To leave out more folders, for example where running services write their data, add their names to `env` in the
+same file: `"env": { "CLAUDE_REVIEW_SKIP_FOLDERS": "data:logs" }`.
 
 ```json
 {
@@ -98,6 +107,35 @@ edits it, in `~/.cache/claude-changes`, for 14 days.
         "matcher": "Edit|Write|NotebookEdit",
         "hooks": [
           { "type": "command", "command": "python3 ~/.config/nvim/claude/record_original.py", "timeout": 10 }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "python3 ~/.config/nvim/claude/record_shell_changes.py", "timeout": 60 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "python3 ~/.config/nvim/claude/record_shell_changes.py", "timeout": 60 }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "python3 ~/.config/nvim/claude/record_shell_changes.py", "timeout": 60 }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "python3 ~/.config/nvim/claude/record_shell_changes.py", "timeout": 60 }
         ]
       }
     ]
