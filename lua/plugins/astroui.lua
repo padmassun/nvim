@@ -67,7 +67,6 @@ return {
         IncSearch = { fg = "red" },
         -- Pmenu
         Pmenu = { bg = "none" },
-        PmenuSel = { bg = "none" },
         PmenuSbar = { bg = "none" },
         PmenuThumb = { bg = "none" },
         -- Notifications

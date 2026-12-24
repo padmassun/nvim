@@ -14,11 +14,21 @@ keymap("n", "<leader>a", "<cmd>AerialToggle!<CR>", { desc = "Toggle symbols outl
 keymap("v", "<A-d>", ":m '>+1<CR>gv=gv", { desc = "Move selection down" })
 keymap("v", "<A-e>", ":m '<-2<CR>gv=gv", { desc = "Move selection up" })
 
--- Delete without overwriting the last yank; cut (x / X) goes to the system clipboard
-keymap({ "n", "v" }, "d", '"_d', { desc = "Delete (no yank)" })
-keymap("n", "dd", '"_dd', { desc = "Delete line (no yank)" })
-keymap({ "n", "v" }, "C", '"_C', { desc = "Change to end of line (no yank)" })
-keymap({ "n", "v" }, "D", '"_D', { desc = "Delete to end of line (no yank)" })
+-- Delete without overwriting the last yank, unless a register is named (e.g. "add).
+-- With clipboard=unnamedplus, v:register is "+" when no register was typed.
+local function without_yank(keys)
+  return function()
+    local no_register_typed = vim.v.register == "+" or vim.v.register == '"'
+    return no_register_typed and '"_' .. keys or keys
+  end
+end
+
+keymap({ "n", "v" }, "d", without_yank "d", { expr = true, desc = "Delete (no yank)" })
+keymap("n", "dd", without_yank "dd", { expr = true, desc = "Delete line (no yank)" })
+keymap({ "n", "v" }, "C", without_yank "C", { expr = true, desc = "Change to end of line (no yank)" })
+keymap({ "n", "v" }, "D", without_yank "D", { expr = true, desc = "Delete to end of line (no yank)" })
+
+-- Cut (x / X) goes to the system clipboard
 keymap("n", "x", '"+x', { desc = "Cut character to clipboard" })
 keymap("v", "x", '"+d', { desc = "Cut selection to clipboard" })
 keymap("n", "X", '"+d', { desc = "Cut {motion} to clipboard" })
