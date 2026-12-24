@@ -96,6 +96,14 @@ hooks to `~/.claude/settings.json`. Keep the hooks that are already there.
 
 Both delete copies that were not used for 14 days.
 
+`claude_review.py` does the same review in a terminal, without Neovim, and works on the same changes and
+history. Link it to a folder in the `PATH`, then run `claude-review` in the project folder
+(`claude-review --help` lists the commands):
+
+```sh
+ln -s ~/.config/nvim/claude/claude_review.py ~/.local/bin/claude-review
+```
+
 To leave out more folders, for example where running services write their data, add their names to `env` in the
 same file: `"env": { "CLAUDE_REVIEW_SKIP_FOLDERS": "data:logs" }`.
 

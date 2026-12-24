@@ -157,13 +157,40 @@ def add_record(call, path, original):
     record_original.write_json(record + ".json", {"path": os.fsdecode(path), "existed": original is not None})
 
 
+def reviewed_contents(started):
+    """Returns {(path, hash of the content)} that the user's own answers wrote since that time.
+
+    A file that is rejected in Neovim or with claude_review.py while a command runs also differs from
+    the snapshot, but that is not a change by Claude. The hash is None for a deleted file.
+    """
+    contents = set()
+    for session in os.scandir(record_original.CACHE_FOLDER):
+        try:
+            entries = [entry for entry in os.scandir(os.path.join(session.path, "history")) if entry.is_file()]
+        except OSError:
+            continue  # nothing was answered in this session
+        for entry in entries:
+            if not entry.name.endswith(".json") or entry.stat().st_mtime < started - 1:
+                continue
+            try:
+                with open(entry.path, encoding="utf-8", errors="surrogateescape") as file:
+                    answer = json.load(file)
+                written = answer.get("undone_current") if answer.get("undone") else (answer["after"] or {}).get("current")
+                contents.add((os.fsencode(answer["path"]), written))
+            except (OSError, ValueError, KeyError):
+                continue
+    return contents
+
+
 def after_command(database, call, project_folder):
     command = (call.get("tool_use_id"),)
-    if not database.execute("SELECT 1 FROM commands WHERE id = ?", command).fetchone():
+    started = database.execute("SELECT started FROM commands WHERE id = ?", command).fetchone()
+    if not started:
         return  # there is no snapshot from before this command
     database.execute("DELETE FROM commands WHERE id = ?", command)
 
     current, known, changed, deleted = differences(database, project_folder)
+    reviewed = reviewed_contents(started[0]) if changed or deleted else set()
     not_saved = []
     for path in changed + deleted:
         original = None
@@ -175,6 +202,9 @@ def after_command(database, call, project_folder):
         else:
             content = read_content(path, current[path][0])
             save_file(database, path, current[path], content)
+        content_hash = None if content is None else hashlib.sha256(content).hexdigest()
+        if (path, content_hash) in reviewed:
+            continue
         if path in known and original is None:
             not_saved.append(os.path.relpath(os.fsdecode(path), project_folder))
         elif path not in known or content != original:

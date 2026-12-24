@@ -2,7 +2,8 @@
 --
 -- The Claude Code hook claude/record_original.py keeps a copy of each file before Claude first
 -- edits it. This module compares those copies with the files on disk. "Keep" and "restore" both
--- delete the copy, so the next edit by Claude starts a new comparison.
+-- delete the copy, so the next edit by Claude starts a new comparison. claude_history.lua remembers
+-- these answers and can undo them.
 --
 -- Files that Claude only changed through shell commands are not recorded.
 
@@ -10,22 +11,31 @@ local M = {}
 
 local cache_folder = (vim.env.XDG_CACHE_HOME or vim.fn.expand "~/.cache") .. "/claude-changes"
 local diff_view = require "user.claude_diff_view"
+local history = require "user.claude_history"
 local text_diff = vim.text and vim.text.diff or vim.diff
 
-local close_diff_tab, show_session -- defined below
+local close_diff_tab, open_diff, show_session, undo_last_group -- defined below
+local skipped_by_undo = {} -- answers that could not be undone, so that undo goes on with older ones
 
 local function notify(message, level) vim.notify(message, level or vim.log.levels.INFO, { title = "Claude changes" }) end
 
 -- Title bars above the two sides of a diff. "%" is a special character there, so it is doubled.
+local function set_title(window, title)
+  if not window or not vim.api.nvim_win_is_valid(window) then return end
+  vim.w[window].claude_diff_title = { text = title, buffer = vim.api.nvim_win_get_buf(window) }
+  vim.wo[window].winbar = title
+end
+
 local function set_diff_titles(before_window, after_window, path, after_text)
   local name = vim.fn.fnamemodify(path, ":t"):gsub("%%", "%%%%")
-  local function set_title(window, title)
-    if not window or not vim.api.nvim_win_is_valid(window) then return end
-    vim.w[window].claude_diff_title = { text = title, buffer = vim.api.nvim_win_get_buf(window) }
-    vim.wo[window].winbar = title
-  end
   set_title(before_window, "%#DiagnosticError#%= BEFORE: " .. name .. " %=%*")
   set_title(after_window, "%#DiagnosticOk#%= AFTER: " .. name .. "  (" .. after_text .. ") %=%*")
+end
+
+-- Title of the single window of the line by line mode
+local function set_inline_title(window, path, text)
+  local name = vim.fn.fnamemodify(path, ":t"):gsub("%%", "%%%%")
+  set_title(window, "%#DiagnosticError#%=BEFORE%* / %#DiagnosticOk#AFTER: " .. name .. "  (" .. text .. ")%=")
 end
 
 -- AstroNvim puts its own title bar back whenever a file finishes loading
@@ -36,19 +46,7 @@ local function put_diff_titles_back()
   end
 end
 
--- Returns the content of a file, or nil when it does not exist
-local function read_file(path)
-  local file = io.open(path, "rb")
-  if not file then return nil end
-  local content = file:read "*a"
-  file:close()
-  return content
-end
-
-local function read_json(path)
-  local ok, data = pcall(vim.json.decode, read_file(path) or "")
-  return ok and data or nil
-end
+local read_file, read_json = history.read_file, history.read_json
 
 -- The files of a session that differ from their original
 -- session: { records_folder, only_files_in }, where only_files_in is optional
@@ -81,27 +79,33 @@ local function changed_files(session)
   return changes
 end
 
--- All sessions with changes, newest first. With `folder`, only those started in that folder.
--- Sessions with changes, the newest first. With a folder: only sessions that were started in it, in
--- a folder above it or in a folder below it. From a folder above, only the files in "folder" count.
-local function sessions_with_changes(folder)
+-- All sessions. With a folder: only sessions that were started in it, in a folder above it or in a
+-- folder below it. From a folder above, only the files in "folder" count.
+local function find_sessions(folder)
   local sessions = {}
   for _, session_file in ipairs(vim.fn.glob(cache_folder .. "/*/session.json", true, true)) do
     local info = read_json(session_file)
     local started_above = info and folder and info.folder ~= folder and vim.fs.relpath(info.folder, folder) ~= nil
     if info and (not folder or started_above or vim.fs.relpath(folder, info.folder)) then
       local records_folder = vim.fs.dirname(session_file)
-      local session = { records_folder = records_folder, only_files_in = started_above and folder or nil }
-      local changes = changed_files(session)
-      if #changes > 0 then
-        local status = vim.uv.fs_stat(records_folder)
-        table.insert(sessions, {
-          session = session,
-          folder = info.folder,
-          time = status and status.mtime.sec or 0,
-          file_count = #changes,
-        })
-      end
+      table.insert(sessions, {
+        session = { records_folder = records_folder, only_files_in = started_above and folder or nil },
+        folder = info.folder,
+      })
+    end
+  end
+  return sessions
+end
+
+-- The newest first, for the same folders as find_sessions
+local function sessions_with_changes(folder)
+  local sessions = {}
+  for _, found in ipairs(find_sessions(folder)) do
+    found.file_count = #changed_files(found.session)
+    if found.file_count > 0 then
+      local status = vim.uv.fs_stat(found.session.records_folder)
+      found.time = status and status.mtime.sec or 0
+      table.insert(sessions, found)
     end
   end
   table.sort(sessions, function(first, second) return first.time > second.time end)
@@ -113,6 +117,20 @@ local function forget(change)
   os.remove(change.original_file)
 end
 
+-- Accepts a whole file. Files with the same group are undone together.
+local function keep(change, group)
+  local before = history.state_of(change.path, change.record_file)
+  forget(change)
+  history.save {
+    path = change.path,
+    record_file = change.record_file,
+    before = before,
+    accepted = true,
+    whole_file = true,
+    group = group,
+  }
+end
+
 -- The buffer that shows a file, or nil. (bufnr() would treat the path as a pattern.)
 local function buffer_of(path)
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
@@ -122,8 +140,9 @@ local function buffer_of(path)
   end
 end
 
--- Puts the original back without asking. Returns true when that worked.
-local function put_original_back(change)
+-- Puts the original back without asking. Returns true when that worked. Files with the same group are
+-- undone together.
+local function put_original_back(change, group)
   local name = vim.fn.fnamemodify(change.path, ":~:.")
   local bufnr = buffer_of(change.path)
   if bufnr and vim.bo[bufnr].modified then
@@ -135,6 +154,7 @@ local function put_original_back(change)
     return false
   end
 
+  local before = history.state_of(change.path, change.record_file)
   if change.status == "new" then
     local ok, reason = os.remove(change.path)
     if not ok then
@@ -153,6 +173,14 @@ local function put_original_back(change)
     vim.cmd.checktime()
   end
   forget(change)
+  history.save {
+    path = change.path,
+    record_file = change.record_file,
+    before = before,
+    accepted = false,
+    whole_file = true,
+    group = group,
+  }
   return true
 end
 
@@ -173,16 +201,6 @@ local function open_scratch_buffer(lines, filetype)
   return bufnr
 end
 
--- Goes back to the list when a file is done
-local function finish_review_of_file(session)
-  close_diff_tab()
-  if #changed_files(session) > 0 then
-    show_session(session)
-  else
-    notify "All changes are reviewed"
-  end
-end
-
 -- The files that a diff can show, and the position of one of them
 local function files_with_diff(session, path)
   local changes = vim.tbl_filter(function(change) return change.status ~= "deleted" end, changed_files(session))
@@ -192,9 +210,31 @@ local function files_with_diff(session, path)
   return changes, 0
 end
 
+local function notify_all_reviewed() notify "All changes are reviewed. <Leader>au undoes the last answer." end
+
+-- When a file is done: opens the next one that is left, or from the end the first one. Goes back to
+-- the list when only deleted files are left, because those have no diff.
+local function finish_review_of_file(session, path)
+  close_diff_tab()
+  local files = files_with_diff(session)
+  for _, change in ipairs(files) do
+    if change.path > path then
+      open_diff(change, session)
+      return
+    end
+  end
+  if files[1] then
+    open_diff(files[1], session)
+  elseif #changed_files(session) > 0 then
+    show_session(session)
+  else
+    notify_all_reviewed()
+  end
+end
+
 -- Original on the left, current file on the right, in a new tab.
--- Starts at the first change, or at the last one with start_at_end.
-local function open_diff(change, session, start_at_end)
+-- Starts at the first change, or at the last one with start_at_end. Returns the view.
+function open_diff(change, session, start_at_end)
   if change.status == "deleted" then
     notify("This file no longer exists. Press R in the list to restore it.", vim.log.levels.WARN)
     return
@@ -219,21 +259,40 @@ local function open_diff(change, session, start_at_end)
   if deleted_count > 0 then files_left = files_left .. (", and %d deleted"):format(deleted_count) end
   set_diff_titles(before_window, after_window, change.path, files_left)
 
+  local answer -- the one that is being given, until it is saved in the history
+  local function save_answer()
+    if answer then history.save(answer) end
+    answer = nil
+  end
+
   local view = {
     before_window = before_window,
     before_buffer = before_buffer,
     after_window = after_window,
     after_buffer = after_buffer,
+    show_inline_title = function(window) set_inline_title(window, change.path, files_left) end,
     may_change = function()
       if vim.bo[after_buffer].modified then notify("Save this file first", vim.log.levels.WARN) end
       return not vim.bo[after_buffer].modified
     end,
+    before_answer = function(accept, line)
+      answer = {
+        path = change.path,
+        record_file = change.record_file,
+        before = history.state_of(change.path, change.record_file),
+        accepted = accept,
+        whole_file = false,
+        line = line,
+      }
+    end,
+    undo = function() M.undo(session) end,
     -- The accepted change becomes part of the original, so it stays off the list
     accepted = function(lines)
       local file = vim.uv.fs_stat(change.original_file) and io.open(change.original_file, "wb")
       if not file then return end
       file:write(table.concat(lines, line_break) .. (original:sub(-1) == "\n" and line_break or ""))
       file:close()
+      save_answer()
     end,
     -- Rejecting a file that Claude created means deleting it
     reject = function()
@@ -244,12 +303,14 @@ local function open_diff(change, session, start_at_end)
     -- Without autocommands, so that format on save does not add other changes
     rejected = function()
       vim.api.nvim_buf_call(after_buffer, function() vim.cmd "silent noautocmd write" end)
+      save_answer()
     end,
     finish = function()
       forget(change)
-      finish_review_of_file(session)
+      save_answer()
+      finish_review_of_file(session, change.path)
     end,
-    open_other_file = function(direction)
+    open_other_file = function(direction, start_at_end)
       local current_files, current_position = files_with_diff(session, change.path)
       local other = current_files[current_position + direction]
       if not other then return false end
@@ -258,7 +319,7 @@ local function open_diff(change, session, start_at_end)
         return true
       end
       close_diff_tab()
-      open_diff(other, session, direction < 0)
+      open_diff(other, session, start_at_end)
       return true
     end,
   }
@@ -273,6 +334,7 @@ local function open_diff(change, session, start_at_end)
   else
     diff_view.go_to_first_change(view)
   end
+  return view
 end
 
 local function diff_text(change)
@@ -283,9 +345,12 @@ end
 -- Returns true when the user confirmed
 local function keep_all(session)
   local changes = changed_files(session)
-  local question = ("Keep all changes in %d files? Their originals are deleted."):format(#changes)
+  local question = ("Keep all changes in %d files?"):format(#changes)
   if #changes == 0 or vim.fn.confirm(question, "&Yes\n&No", 2) ~= 1 then return false end
-  vim.tbl_map(forget, changes)
+  local group = history.new_group()
+  for _, change in ipairs(changes) do
+    keep(change, group)
+  end
   notify(("Kept the changes in %d files"):format(#changes))
   return true
 end
@@ -300,9 +365,87 @@ local function restore_all(session)
     new_count
   )
   if vim.fn.confirm(question, "&Yes\n&No", 2) ~= 1 then return false end
-  local restored = vim.tbl_filter(put_original_back, changes)
+  local group = history.new_group()
+  local restored = vim.tbl_filter(function(change) return put_original_back(change, group) end, changes)
   notify(("Undid the changes in %d of %d files"):format(#restored, #changes))
   return true
+end
+
+-- Undoes these answers, and says what happened. Returns those that were undone.
+local function undo_answers(entries)
+  local undone = {}
+  for _, entry in ipairs(entries) do
+    local name = vim.fn.fnamemodify(entry.path, ":~:.")
+    local bufnr = buffer_of(entry.path)
+    if bufnr and vim.bo[bufnr].modified then
+      notify(name .. ": save or undo your own changes first", vim.log.levels.WARN)
+    else
+      local ok, reason = history.undo(entry)
+      if ok then
+        table.insert(undone, entry)
+        if bufnr and not vim.uv.fs_stat(entry.path) then vim.api.nvim_buf_delete(bufnr, { force = true }) end
+      else
+        skipped_by_undo[entry.id] = true
+        notify(("%s: cannot undo, %s"):format(name, reason), vim.log.levels.WARN)
+      end
+    end
+  end
+  vim.cmd.checktime()
+  if #undone == 1 then
+    local entry = undone[1]
+    local what = entry.whole_file and vim.fn.fnamemodify(entry.path, ":~:.")
+      or ("%s line %d"):format(vim.fn.fnamemodify(entry.path, ":~:."), entry.line)
+    notify(("Undid: %s %s"):format(entry.accepted and "accept" or "reject", what))
+  elseif #undone > 1 then
+    notify(("Undid: %s %d files"):format(undone[1].accepted and "accept" or "reject", #undone))
+  end
+  return undone
+end
+
+-- Without a session: of all sessions for the current folder
+local function answers_of(session)
+  local sessions = session and { { session = session } } or find_sessions(vim.uv.fs_realpath(vim.fn.getcwd()))
+  local folders, wanted_folder = {}, {}
+  for _, found in ipairs(sessions) do
+    table.insert(folders, found.session.records_folder)
+    wanted_folder[found.session.records_folder] = found.session.only_files_in
+  end
+  return vim.tbl_filter(function(entry)
+    local wanted = wanted_folder[entry.records_folder]
+    return not wanted or vim.fs.relpath(wanted, entry.path) ~= nil
+  end, history.entries(folders))
+end
+
+-- Undoes the last answer, which is more than one file after "accept all" or "reject all". Returns
+-- what was undone, or nil.
+function undo_last_group(session)
+  local last_group
+  for _, entry in ipairs(answers_of(session)) do
+    if last_group and entry.group ~= last_group[1].group then break end
+    if not entry.undone and not skipped_by_undo[entry.id] then
+      last_group = last_group or {}
+      table.insert(last_group, entry)
+    end
+  end
+  if not last_group then
+    notify "Nothing to undo"
+    return nil
+  end
+  local undone = undo_answers(last_group)
+  return #undone > 0 and undone or nil
+end
+
+-- Opens the diff at the change that is back, or the list for more files or a file without a diff
+local function show_undone(undone, session)
+  session = session or { records_folder = undone[1].records_folder }
+  close_diff_tab()
+  for _, change in ipairs(#undone == 1 and changed_files(session) or {}) do
+    if change.path == undone[1].path and change.status ~= "deleted" then
+      diff_view.go_to_change_at(open_diff(change, session), undone[1].line)
+      return
+    end
+  end
+  if #changed_files(session) > 0 then show_session(session) end
 end
 
 function show_session(session)
@@ -321,13 +464,13 @@ function show_session(session)
   local function list_title()
     local count = #changed_files(session)
     local files_left = count == 1 and "1 file left" or ("%d files left"):format(count)
-    return files_left .. " Enter: diff K/A: keep R/D: restore"
+    return files_left .. " | a accept | r/d reject | u undo | A/D all"
   end
 
   local function refresh(picker)
     if #changed_files(session) == 0 then
       picker:close()
-      notify "All changes are reviewed"
+      notify_all_reviewed()
     else
       picker.title = list_title()
       picker:update_titles()
@@ -352,7 +495,7 @@ function show_session(session)
     actions = {
       keep_change = function(picker, item)
         if not item then return end
-        forget(item.change)
+        keep(item.change)
         refresh(picker)
       end,
       keep_all_changes = function(picker)
@@ -364,14 +507,21 @@ function show_session(session)
       restore_original = function(picker, item)
         if item and restore(item.change) then refresh(picker) end
       end,
+      undo_last_answer = function(picker)
+        if undo_last_group(session) then refresh(picker) end
+      end,
     },
     win = {
       list = {
         keys = {
+          ["a"] = "keep_change",
           ["K"] = "keep_change",
           ["A"] = "keep_all_changes",
+          ["r"] = "restore_original",
+          ["d"] = "restore_original",
           ["R"] = "restore_original",
           ["D"] = "restore_all_originals",
+          ["u"] = "undo_last_answer",
         },
       },
     },
@@ -463,12 +613,12 @@ local function answer_current(accept)
   for _, change in ipairs(session and changed_files(session) or {}) do
     if change.path == path then
       if accept then
-        forget(change)
+        keep(change)
         notify("Kept " .. vim.fn.fnamemodify(path, ":~:."))
       elseif not restore(change) then
         return
       end
-      if review then finish_review_of_file(session) end
+      if review then finish_review_of_file(session, path) end
       return
     end
   end
@@ -514,6 +664,7 @@ local function attach_proposal(tab_name, path)
     file_buffer = file_buffer,
     after_window = proposal.new_window,
     after_buffer = proposal.new_buffer,
+    show_inline_title = function(window) set_inline_title(window, path, "proposed by Claude") end,
     title = vim.wo[proposal.target_window].winbar, -- the file's window gets its own title back
     before_accept = function()
       if view.before_buffer ~= file_buffer then return end
@@ -527,6 +678,7 @@ local function attach_proposal(tab_name, path)
       end)
       view.before_buffer = copy
       diff_view.map_keys(copy)
+      diff_view.apply_wrap(view)
       set_diff_titles(view.before_window, view.after_window, path, "proposed by Claude")
     end,
     -- With every change rejected, nothing is left to write
@@ -536,8 +688,35 @@ local function attach_proposal(tab_name, path)
     end,
   }
   proposal_views[tab_name] = view
-  diff_view.attach(view)
   set_diff_titles(view.before_window, view.after_window, path, "proposed by Claude")
+  diff_view.attach(view)
+end
+
+-- Claude closes all proposed edits when it starts to work on a new message, which rejects them. That is
+-- right for its own edits, because it no longer waits for them. But with more than one Claude connected
+-- to this Neovim, the others still wait for theirs, so those stay open.
+local function keep_proposals_of_other_sessions()
+  local diff = require "claudecode.diff"
+  if diff.user_original_close_all then return end
+  diff.user_original_close_all = diff.close_all_diffs
+  diff.close_all_diffs = function(reason, client_id)
+    local own_diffs = {}
+    for tab_name, proposal in pairs(diff._get_active_diffs()) do
+      local is_of_other_session = client_id and proposal.client_id and proposal.client_id ~= client_id
+      if not is_of_other_session then
+        table.insert(own_diffs, { tab_name = tab_name, order = proposal.open_order or 0 })
+      end
+    end
+    if vim.tbl_count(diff._get_active_diffs()) == #own_diffs then
+      return diff.user_original_close_all(reason, client_id)
+    end
+    table.sort(own_diffs, function(first, second) return first.order > second.order end) -- the newest first
+    local closed = vim.tbl_filter(
+      function(own) return diff.close_diff_by_tab_name(own.tab_name, client_id) end,
+      own_diffs
+    )
+    return #closed
+  end
 end
 
 -- Titles and keys for the diffs that claudecode.nvim opens when Claude proposes an edit
@@ -550,7 +729,10 @@ function M.setup_proposals()
   vim.api.nvim_create_autocmd("User", {
     group = group,
     pattern = "ClaudeCodeDiffOpened",
-    callback = function(event) attach_proposal(event.data.tab_name, event.data.file_path) end,
+    callback = function(event)
+      keep_proposals_of_other_sessions()
+      attach_proposal(event.data.tab_name, event.data.file_path)
+    end,
   })
   vim.api.nvim_create_autocmd("User", {
     group = group,
@@ -561,14 +743,97 @@ function M.setup_proposals()
       proposal_views[event.data.tab_name] = nil
       local copy_was_shown = view.before_buffer ~= view.file_buffer
       show_real_file(view) -- when the diff was closed in another way, for example with :w
+      if copy_was_shown and vim.api.nvim_win_is_valid(view.before_window) then
+        vim.api.nvim_win_call(view.before_window, function() vim.cmd.diffoff() end)
+      end
       diff_view.detach(view)
       if vim.api.nvim_win_is_valid(view.before_window) then
         vim.w[view.before_window].claude_diff_title = nil
         vim.wo[view.before_window].winbar = view.title
-        if copy_was_shown then vim.api.nvim_win_call(view.before_window, function() vim.cmd.diffoff() end) end
       end
     end,
   })
+end
+
+-- Undoes the last answer and shows the change again. Without a session: of the open diff, or else of
+-- all sessions for the current folder.
+function M.undo(session)
+  local review = vim.t.claude_review
+  if review and vim.bo.modified then
+    notify("Save this file first", vim.log.levels.WARN)
+    return
+  end
+  session = session or review and review.session
+  local undone = undo_last_group(session)
+  if undone then show_undone(undone, session) end
+end
+
+-- All answers for the current folder, the newest first
+function M.show_history()
+  if vim.t.claude_review and vim.bo.modified then
+    notify("Save this file first", vim.log.levels.WARN)
+    return
+  end
+  close_diff_tab() -- an undo from the history would make it out of date
+  if #answers_of() == 0 then
+    notify "You have not accepted or rejected anything in this folder yet"
+    return
+  end
+  local function find_items()
+    return vim.tbl_map(function(entry)
+      local name = vim.fn.fnamemodify(entry.path, ":~:.")
+      local answer = entry.undone and "undone" or entry.accepted and "accepted" or "rejected"
+      local place = entry.whole_file and "whole file" or "line " .. entry.line
+      return {
+        text = table.concat({ answer, name, place }, " "),
+        name = name,
+        answer = answer,
+        place = place,
+        entry = entry,
+      }
+    end, answers_of())
+  end
+
+  require("snacks").picker.pick {
+    title = "Your answers | u undo | Enter open file | i search",
+    finder = find_items,
+    focus = "list",
+    matcher = { sort_empty = false },
+    sort = { fields = { "idx" } },
+    -- Only for the selected item, because the list can be long
+    preview = function(context)
+      local item = context.item
+      item.preview = item.preview or { text = history.diff_of(item.entry), ft = "diff" }
+      return require("snacks").picker.preview.preview(context)
+    end,
+    format = function(item)
+      local highlight = { accepted = "Added", rejected = "Removed", undone = "Comment" }
+      return {
+        { os.date("%d %b %H:%M  ", item.entry.time), "Comment" },
+        { ("%-9s "):format(item.answer), highlight[item.answer] },
+        { item.name },
+        { "  " .. item.place, "Comment" },
+      }
+    end,
+    confirm = function(picker, item)
+      picker:close()
+      if not item then return end
+      if not vim.uv.fs_stat(item.entry.path) then
+        notify "This file no longer exists"
+        return
+      end
+      vim.schedule(function()
+        vim.cmd.edit(vim.fn.fnameescape(item.entry.path))
+        vim.api.nvim_win_set_cursor(0, { math.min(item.entry.line, vim.api.nvim_buf_line_count(0)), 0 })
+      end)
+    end,
+    actions = {
+      undo_answer = function(picker, item)
+        if item and #undo_answers { item.entry } > 0 then picker:find() end
+      end,
+    },
+    win = { list = { keys = { ["u"] = "undo_answer" } } },
+  }
 end
 
 -- Choose from all sessions, in any folder

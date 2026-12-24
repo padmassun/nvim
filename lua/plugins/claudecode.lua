@@ -16,6 +16,7 @@ local function show_claude_with_cursor_context()
     first_line, last_line = last_line, first_line
   end
 
+  require("user.claude_window").close_in_other_tabs()
   vim.cmd "ClaudeCodeOpen"
   -- Claude counts lines from 0
   if is_file then require("claudecode").send_at_mention(file_path, first_line - 1, last_line - 1, "cursor") end
@@ -45,7 +46,10 @@ return {
     -- Load at startup so Neovim is always registered as an IDE, also for a `claude` started in
     -- another terminal (connect that one with /ide)
     event = "VeryLazy",
-    init = function() require("user.claude_review").setup_proposals() end,
+    init = function()
+      require("user.claude_review").setup_proposals()
+      require("user.claude_window").setup()
+    end,
     keys = {
       { toggle_key, show_claude_with_cursor_context, mode = { "n", "i", "x" }, desc = "Show Claude with current line" },
       -- Same key as "Send selection" in visual mode, but for the file under the cursor in the file tree
@@ -101,8 +105,27 @@ return {
         { function() require("user.claude_diff_view").accept_change() end, desc = "Accept this change" }
       opts.mappings.n["<Leader>an"] =
         { function() require("user.claude_diff_view").reject_change() end, desc = "Reject this change" }
+      opts.mappings.n["<Leader>at"] =
+        { function() require("user.claude_diff_view").toggle_layout() end, desc = "Toggle side by side / line by line" }
       opts.mappings.n["<Leader>ad"] = { review.deny_current, desc = "Deny current file" }
+      opts.mappings.n["<Leader>au"] = { function() require("user.claude_review").undo() end, desc = "Undo last answer" }
+      opts.mappings.n["<Leader>ah"] =
+        { function() require("user.claude_review").show_history() end, desc = "History of your answers" }
       opts.mappings.n["<Leader>aD"] = { review.deny_all, desc = "Deny all changes" }
+    end,
+  },
+  {
+    "rebelot/heirline.nvim",
+    opts = function(_, opts)
+      -- AstroNvim sets its title bar again whenever a file finishes loading. Keep the BEFORE and AFTER
+      -- titles of the Claude diffs (see set_title in claude_review.lua).
+      opts.opts = opts.opts or {}
+      local is_disabled = opts.opts.disable_winbar_cb
+      opts.opts.disable_winbar_cb = function(args)
+        local diff_title = vim.w.claude_diff_title
+        if diff_title and diff_title.buffer == vim.api.nvim_get_current_buf() then return true end
+        return is_disabled ~= nil and is_disabled(args)
+      end
     end,
   },
   {
