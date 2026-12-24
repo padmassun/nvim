@@ -8,8 +8,6 @@ keymap("n", "<A-.>", function() require("astrocore.buffer").nav(vim.v.count1) en
 keymap("i", "<C-s>", "<C-o>:w<CR>", { desc = "Save file" })
 keymap("n", "<C-s>", ":w<CR>", { desc = "Save file" })
 
-keymap("n", "<leader>a", "<cmd>AerialToggle!<CR>", { desc = "Toggle symbols outline" })
-
 -- Move selected lines up/down
 keymap("v", "<A-d>", ":m '>+1<CR>gv=gv", { desc = "Move selection down" })
 keymap("v", "<A-e>", ":m '<-2<CR>gv=gv", { desc = "Move selection up" })
@@ -54,11 +52,13 @@ vim.api.nvim_create_autocmd("TermOpen", {
   end,
 })
 
--- <Esc>/jk leave terminal mode only in ToggleTerm, so TUIs like the Claude CLI still receive <Esc>
+-- <Esc>/jk leave terminal mode only in ToggleTerm, so TUIs like the Claude CLI still receive <Esc>.
+-- Lazygit also runs in ToggleTerm, but needs <Esc> itself to go back.
 vim.api.nvim_create_autocmd("TermOpen", {
   group = terminal_keymaps_group,
   pattern = "term://*toggleterm#*",
-  callback = function()
+  callback = function(event)
+    if event.match:find("lazygit", 1, true) then return end
     local buffer_opts = { buffer = 0 }
     keymap("t", "<Esc>", [[<C-\><C-n>]], buffer_opts)
     keymap("t", "jk", [[<C-\><C-n>]], buffer_opts)

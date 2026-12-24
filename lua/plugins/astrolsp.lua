@@ -23,8 +23,9 @@ return {
         enabled = true, -- enable or disable format on save globally
         allow_filetypes = { -- enable format on save for specified filetypes only
           -- "go",
-          "html",
-          "python"
+          -- "html", -- prettier rewrites the whole file; format by hand with <Leader>lf
+          "htmldjango", -- indentation only, by djhtml (see none-ls.lua)
+          "python",
         },
         ignore_filetypes = { -- disable format on save for specified filetypes
           -- "python",
@@ -51,6 +52,7 @@ return {
     -- client specific configuration can also go in `lsp/` in your configuration root (see `:h lsp-config`)
     config = {
       -- ["*"] = { capabilities = {} }, -- modify default LSP client settings such as capabilities
+      html = { filetypes = { "html", "templ", "htmldjango" } }, -- also for Django templates
     },
     -- customize how language servers are attached
     handlers = {

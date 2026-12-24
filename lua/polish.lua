@@ -2,6 +2,12 @@
 require "user.options"
 require "user.keybinds"
 
+-- Neovim only recognises a Django template by the {% tags %} near its top. Treat every HTML file in a
+-- template folder as one, so that prettier never formats it.
+vim.filetype.add {
+  pattern = { [".*/templates?/.*%.html"] = { "htmldjango", { priority = 10 } } },
+}
+
 local function current_file_runnable_message()
   if vim.bo.buftype ~= "" then return "Can't run python file on terminal" end
   if vim.fn.expand "%" == "" then return "Can't run python on unnamed file" end
@@ -44,3 +50,24 @@ vim.api.nvim_create_user_command("Cppath", function()
   vim.fn.setreg("+", command)
   vim.notify('Copied "' .. command .. '" to the clipboard!')
 end, { desc = "Copy 'cd && python <file>' command to clipboard" })
+
+-- `nvim .` or `nvim <folder>`: work as if plain `nvim` was started in that folder, so that the
+-- auto-session-restore recipe restores its session. This has to happen before the folder is opened:
+-- restoring over the file tree leaves only sidebars for a moment, and edgy.nvim then quits Neovim.
+-- Without a saved session, the file tree opens as usual.
+local function restore_session_of_folder_argument()
+  local folder = vim.fn.argv(0)
+  if vim.fn.argc() ~= 1 or vim.fn.isdirectory(folder) == 0 then return end
+  folder = vim.fn.fnamemodify(folder, ":p"):gsub("(.)/$", "%1")
+
+  local session_file = require("resession.util").get_session_file(folder, "dirsession")
+  if vim.fn.filereadable(session_file) == 0 then return end
+  vim.cmd.cd(vim.fn.fnameescape(folder))
+  vim.cmd "%argdelete"
+end
+restore_session_of_folder_argument()
+
+-- Sessions also store 'cmdheight'. If it was larger when the session was saved, every start would
+-- show empty rows below the status line, so always go back to the height from user/options.lua.
+local command_line_height = vim.o.cmdheight
+require("resession").add_hook("post_load", function() vim.o.cmdheight = command_line_height end)

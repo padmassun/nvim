@@ -1,5 +1,10 @@
 -- This file simply bootstraps the installation of Lazy.nvim and then calls other files for execution
 -- This file doesn't necessarily need to be touched, BE CAUTIOUS editing this file and proceed at your own risk.
+-- Use the newer Node.js from ~/.local/opt/node inside Neovim: the HTML, CSS, JSON and TypeScript
+-- language servers and prettierd do not run on the system's Node 12
+local node_folder = vim.fn.expand "~/.local/opt/node/bin"
+if vim.fn.isdirectory(node_folder) == 1 then vim.env.PATH = node_folder .. ":" .. vim.env.PATH end
+
 local lazypath = vim.env.LAZY or vim.fn.stdpath "data" .. "/lazy/lazy.nvim"
 
 if not (vim.env.LAZY or (vim.uv or vim.loop).fs_stat(lazypath)) then
