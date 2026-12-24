@@ -29,11 +29,6 @@ return {
         WinSeparator = { fg = "#F2F3F5", bg = "none" },
         WinBarNC = { bg = "none" },
         WhichKeyFloat = { bg = "none" },
-        -- Telescope
-        TelescopeBorder = { bg = "none" },
-        TelescopePromptTitle = { bg = "none" },
-        TelescopePromptBorder = { bg = "none" },
-        TelescopeNormal = { bg = "none" },
         -- Diagnosis
         DiagnosticVirtualTextHint = { fg = "#F2F3F5", bg = "none" },
         DiagnosticVirtualTextWarn = { fg = "#e0af68", bg = "none" },

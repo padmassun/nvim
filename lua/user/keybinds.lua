@@ -1,49 +1,56 @@
-local map = vim.api.nvim_set_keymap
-local opts = { noremap = true, silent = false }
+local keymap = vim.keymap.set
 
-vim.keymap.set("n", "<leader>f", function() vim.lsp.buf.format() end, { noremap = true, silent = true })
+-- Buffers
+keymap("n", "<A-,>", function() require("astrocore.buffer").nav(-vim.v.count1) end, { desc = "Previous buffer" })
+keymap("n", "<A-.>", function() require("astrocore.buffer").nav(vim.v.count1) end, { desc = "Next buffer" })
 
--- Move to previous/next
-map("n", "<A-,>", "<Cmd>BufferPrevious<CR>", opts)
-map("n", "<A-.>", "<Cmd>BufferNext<CR>", opts)
+-- Save with Ctrl + s (stays in insert mode)
+keymap("i", "<C-s>", "<C-o>:w<CR>", { desc = "Save file" })
+keymap("n", "<C-s>", ":w<CR>", { desc = "Save file" })
 
--- Close buffer
-map("n", "<C-w>", "<Cmd>BufferClose<CR>", opts)
-
--- Save buffer with Ctrl + s and stay in insert mode
-map("i", "<C-s>", "<C-o>:w<CR>", opts)
-map("n", "<C-s>", ":w<CR>", opts)
-
-map("n", "<leader>a", "<cmd>AerialToggle!<CR>", opts)
+keymap("n", "<leader>a", "<cmd>AerialToggle!<CR>", { desc = "Toggle symbols outline" })
 
 -- Move selected lines up/down
-vim.keymap.set("v", "<A-d>", ":m '>+1<CR>gv=gv")
-vim.keymap.set("v", "<A-e>", ":m '<-2<CR>gv=gv")
+keymap("v", "<A-d>", ":m '>+1<CR>gv=gv", { desc = "Move selection down" })
+keymap("v", "<A-e>", ":m '<-2<CR>gv=gv", { desc = "Move selection up" })
 
-vim.api.nvim_create_user_command("Cppath", function()
-  local path = vim.fn.expand "%:p"
-  local dirpath = vim.fn.expand "%:p:h"
-  local cmd = 'cd "' .. dirpath .. '" && python "' .. path .. '"'
-  vim.fn.setreg("+", cmd)
-  vim.notify('Copied "' .. cmd .. '" to the clipboard!')
-end, {})
+-- Delete without overwriting the last yank; cut (x / X) goes to the system clipboard
+keymap({ "n", "v" }, "d", '"_d', { desc = "Delete (no yank)" })
+keymap("n", "dd", '"_dd', { desc = "Delete line (no yank)" })
+keymap({ "n", "v" }, "C", '"_C', { desc = "Change to end of line (no yank)" })
+keymap({ "n", "v" }, "D", '"_D', { desc = "Delete to end of line (no yank)" })
+keymap("n", "x", '"+x', { desc = "Cut character to clipboard" })
+keymap("v", "x", '"+d', { desc = "Cut selection to clipboard" })
+keymap("n", "X", '"+d', { desc = "Cut {motion} to clipboard" })
+keymap("n", "XX", '"+dd', { desc = "Cut line to clipboard" })
+
 -- Terminal
-map("n", "<leader>tt", "<cmd>ToggleTerm<cr>", opts)
+keymap("n", "<leader>tt", "<cmd>ToggleTerm<CR>", { desc = "Toggle terminal" })
+keymap("n", "<leader>tc", "<cmd>Cppath<CR>", { desc = "Copy 'cd && python <file>' command" })
 
-map("n", "<leader>tc", "<cmd>Cppath<cr>", opts)
-function _G.set_terminal_keymaps()
-  local opts = { buffer = 0 }
-  vim.keymap.set("t", "<esc>", [[<C-\><C-n>]], opts)
-  vim.keymap.set("t", "jk", [[<C-\><C-n>]], opts)
-  vim.keymap.set("t", "<C-h>", [[<Cmd>wincmd h<CR>]], opts)
-  vim.keymap.set("t", "<C-j>", [[<Cmd>wincmd j<CR>]], opts)
-  vim.keymap.set("t", "<C-k>", [[<Cmd>wincmd k<CR>]], opts)
-  vim.keymap.set("t", "<C-l>", [[<Cmd>wincmd l<CR>]], opts)
-  vim.keymap.set("t", "<C-w>", [[<C-\><C-n><C-w>]], opts)
-end
+local terminal_keymaps_group = vim.api.nvim_create_augroup("user_terminal_keymaps", { clear = true })
 
--- if you only want these mappings for toggle term use term://*toggleterm#* instead
-vim.cmd "autocmd! TermOpen term://* lua set_terminal_keymaps()"
+-- Window movement in every terminal, including AI CLI splits (sidekick)
+vim.api.nvim_create_autocmd("TermOpen", {
+  group = terminal_keymaps_group,
+  pattern = "term://*",
+  callback = function()
+    local buffer_opts = { buffer = 0 }
+    keymap("t", "<C-h>", [[<Cmd>wincmd h<CR>]], buffer_opts)
+    keymap("t", "<C-j>", [[<Cmd>wincmd j<CR>]], buffer_opts)
+    keymap("t", "<C-k>", [[<Cmd>wincmd k<CR>]], buffer_opts)
+    keymap("t", "<C-l>", [[<Cmd>wincmd l<CR>]], buffer_opts)
+    keymap("t", "<C-w>", [[<C-\><C-n><C-w>]], buffer_opts)
+  end,
+})
 
--- vim.keymap.set({ "n", "v" }, "x", '"_x')
-vim.keymap.set({ "n", "v" }, "d", '"_d')
+-- <Esc>/jk leave terminal mode only in ToggleTerm, so TUIs like the Copilot CLI still receive <Esc>
+vim.api.nvim_create_autocmd("TermOpen", {
+  group = terminal_keymaps_group,
+  pattern = "term://*toggleterm#*",
+  callback = function()
+    local buffer_opts = { buffer = 0 }
+    keymap("t", "<Esc>", [[<C-\><C-n>]], buffer_opts)
+    keymap("t", "jk", [[<C-\><C-n>]], buffer_opts)
+  end,
+})
