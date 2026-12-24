@@ -45,14 +45,21 @@ return {
     -- Load at startup so Neovim is always registered as an IDE, also for a `claude` started in
     -- another terminal (connect that one with /ide)
     event = "VeryLazy",
+    init = function() require("user.claude_review").setup_proposals() end,
     keys = {
       { toggle_key, show_claude_with_cursor_context, mode = { "n", "i", "x" }, desc = "Show Claude with current line" },
       -- Same key as "Send selection" in visual mode, but for the file under the cursor in the file tree
       { "<Leader>as", "<cmd>ClaudeCodeTreeAdd<cr>", desc = "Add file to Claude", ft = "neo-tree" },
+      { "<Leader>al", function() require("user.claude_review").show_changes() end, desc = "List Claude's changes" },
+      {
+        "<Leader>aL",
+        function() require("user.claude_review").choose_session() end,
+        desc = "List changes of a session",
+      },
     },
     opts = {
-      -- Ask before every edit, so each change opens as a diff to accept or deny
-      terminal_cmd = "claude --permission-mode manual",
+      -- Edits files without asking. The changes are reviewed afterwards with <Leader>al.
+      terminal_cmd = "claude --permission-mode acceptEdits",
       env = { CLAUDE_NVIM_STATUS_FILE = status_file },
       terminal = {
         provider = "snacks", -- the floating window options below only work with snacks
@@ -84,6 +91,18 @@ return {
           end
         end
       end
+
+      -- Lowercase for the current file, capital for all. They answer the edits that Claude proposes,
+      -- or else work on the changes in the review list.
+      local review = require "user.claude_review"
+      opts.mappings.n["<Leader>aa"] = { review.accept_current, desc = "Accept current file" }
+      opts.mappings.n["<Leader>aA"] = { review.accept_all, desc = "Accept all changes" }
+      opts.mappings.n["<Leader>ay"] =
+        { function() require("user.claude_diff_view").accept_change() end, desc = "Accept this change" }
+      opts.mappings.n["<Leader>an"] =
+        { function() require("user.claude_diff_view").reject_change() end, desc = "Reject this change" }
+      opts.mappings.n["<Leader>ad"] = { review.deny_current, desc = "Deny current file" }
+      opts.mappings.n["<Leader>aD"] = { review.deny_all, desc = "Deny all changes" }
     end,
   },
   {

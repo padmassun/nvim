@@ -86,6 +86,25 @@ curl -fsSL https://claude.ai/install.sh | bash
 
 Run `claude` once in a terminal to sign in.
 
+To review the files that Claude changed in a session (`<Leader>al`), also in folders without git, add this
+hook to the `PreToolUse` list in `~/.claude/settings.json`. It keeps a copy of each file before Claude first
+edits it, in `~/.cache/claude-changes`, for 14 days.
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          { "type": "command", "command": "python3 ~/.config/nvim/claude/record_original.py", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}
+```
+
 ### Nerd Font
 
 Download a font from https://www.nerdfonts.com/font-downloads (for example UbuntuMono or CaskaydiaCove),

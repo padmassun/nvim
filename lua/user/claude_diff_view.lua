@@ -1,0 +1,204 @@
+-- Accept or reject the changes of one diff one by one, and jump between them.
+--
+-- A "view" is one side-by-side diff, either an edit that Claude proposes or a file of the review
+-- list (both are set up in claude_review.lua):
+--   before_window, before_buffer   the original text
+--   after_window, after_buffer     the text with the changes
+--   may_change()        optional: returns false when nothing may be changed now
+--   before_accept()     optional: runs before the BEFORE side is changed
+--   accepted(lines)     optional: runs after it, with the new text of the BEFORE side
+--   reject()            optional: handles a rejection itself when it returns true
+--   rejected()          optional: runs after a change was put back on the AFTER side
+--   finish()            runs when no changes are left
+--   open_other_file(direction)  optional: opens the next (1) or previous (-1) file, returns
+--                       false when there is none
+--
+-- Accepting a change copies it to the BEFORE side and rejecting it copies the original to the
+-- AFTER side. In both cases the two sides become equal there, so the change disappears.
+
+local M = {}
+
+local views = {} -- by the window of the AFTER side
+local text_diff = vim.text and vim.text.diff or vim.diff
+
+local function notify(message) vim.notify(message, vim.log.levels.INFO, { title = "Claude changes" }) end
+
+local function lines_of(bufnr) return vim.api.nvim_buf_get_lines(bufnr, 0, -1, false) end
+
+local function view_of_current_window()
+  local window = vim.api.nvim_get_current_win()
+  for _, view in pairs(views) do
+    if view.before_window == window or view.after_window == window then return view end
+  end
+end
+
+-- Each change as its first line and number of lines on both sides. With 0 lines on a side, the
+-- first line is the one before the gap.
+local function changes_of(view)
+  local before = table.concat(lines_of(view.before_buffer), "\n") .. "\n"
+  local after = table.concat(lines_of(view.after_buffer), "\n") .. "\n"
+  return vim.tbl_map(
+    function(hunk)
+      return { before = { first = hunk[1], count = hunk[2] }, after = { first = hunk[3], count = hunk[4] } }
+    end,
+    text_diff(before, after, { result_type = "indices" })
+  )
+end
+
+local function first_line(part) return math.max(part.first, 1) end
+local function last_line(part) return math.max(part.first + math.max(part.count, 1) - 1, 1) end
+
+local function side_of_current_window(view)
+  return vim.api.nvim_get_current_win() == view.before_window and "before" or "after"
+end
+
+local function go_to(view, change)
+  local side = side_of_current_window(view)
+  vim.api.nvim_win_set_cursor(0, { first_line(change[side]), 0 })
+  vim.cmd "normal! zvzz"
+end
+
+local function replace_lines(bufnr, part, new_lines)
+  local start = part.count == 0 and part.first or part.first - 1
+  vim.api.nvim_buf_set_lines(bufnr, start, start + part.count, false, new_lines)
+end
+
+local function text_of(bufnr, part)
+  if part.count == 0 then return {} end
+  return vim.api.nvim_buf_get_lines(bufnr, part.first - 1, part.first - 1 + part.count, false)
+end
+
+-- The change under the cursor. Without one, moves to the nearest and returns nil.
+local function change_under_cursor(view)
+  local side = side_of_current_window(view)
+  local cursor_line = vim.api.nvim_win_get_cursor(0)[1]
+  local changes = changes_of(view)
+  for _, change in ipairs(changes) do
+    if cursor_line >= first_line(change[side]) and cursor_line <= last_line(change[side]) then
+      return change, #changes
+    end
+  end
+  for index, change in ipairs(changes) do
+    if first_line(change[side]) > cursor_line or index == #changes then
+      go_to(view, change)
+      notify "The cursor was not on a change. Moved to the nearest one."
+      return nil
+    end
+  end
+end
+
+-- After a change is gone: goes to the next one, or from the end back to the first
+local function go_to_remaining_change(view)
+  local side = side_of_current_window(view)
+  local cursor_line = vim.api.nvim_win_get_cursor(0)[1]
+  local changes = changes_of(view)
+  if #changes == 0 then
+    view.finish()
+    return
+  end
+  vim.cmd.diffupdate()
+  for _, change in ipairs(changes) do
+    if first_line(change[side]) >= cursor_line then
+      go_to(view, change)
+      return
+    end
+  end
+  go_to(view, changes[1])
+end
+
+local function answer_change(accept)
+  local view = view_of_current_window()
+  if not view then
+    notify "Open a diff first"
+    return
+  end
+  if view.may_change and not view.may_change() then return end
+  local change, change_count = change_under_cursor(view)
+  if not change then return end
+
+  if accept then
+    if change_count == 1 then -- the last one: the AFTER side is exactly what was accepted
+      view.finish()
+      return
+    end
+    if view.before_accept then view.before_accept() end
+    vim.bo[view.before_buffer].modifiable = true
+    replace_lines(view.before_buffer, change.before, text_of(view.after_buffer, change.after))
+    vim.bo[view.before_buffer].modifiable = false
+    if view.accepted then view.accepted(lines_of(view.before_buffer)) end
+  else
+    if view.reject and view.reject() then return end
+    replace_lines(view.after_buffer, change.after, text_of(view.before_buffer, change.before))
+    if view.rejected then view.rejected() end
+  end
+  go_to_remaining_change(view)
+end
+
+function M.accept_change() answer_change(true) end
+function M.reject_change() answer_change(false) end
+
+-- direction: 1 for the next change, -1 for the previous one
+function M.jump(direction)
+  local view = view_of_current_window()
+  if not view then return end
+  local side = side_of_current_window(view)
+  local cursor_line = vim.api.nvim_win_get_cursor(0)[1]
+  local target
+  for _, change in ipairs(changes_of(view)) do
+    local line = first_line(change[side])
+    if direction > 0 and line > cursor_line then
+      target = change
+      break
+    end
+    if direction < 0 and line < cursor_line then target = change end
+  end
+  if target then
+    go_to(view, target)
+  elseif not (view.open_other_file and view.open_other_file(direction)) then
+    notify(direction > 0 and "This is the last change" or "This is the first change")
+  end
+end
+
+function M.go_to_first_change(view)
+  local change = changes_of(view)[1]
+  if change then go_to(view, change) end
+end
+
+function M.go_to_last_change(view)
+  local changes = changes_of(view)
+  if #changes > 0 then go_to(view, changes[#changes]) end
+end
+
+-- Single keys that only work inside a diff view. M.detach removes them again.
+local view_keys = {
+  n = { function() M.jump(1) end, "Next change" },
+  b = { function() M.jump(-1) end, "Previous change" },
+  a = { M.accept_change, "Accept this change" },
+  d = { M.reject_change, "Reject this change" },
+  r = { M.reject_change, "Reject this change" },
+}
+
+function M.map_keys(bufnr)
+  for key, mapping in pairs(view_keys) do
+    vim.keymap.set("n", key, mapping[1], { buffer = bufnr, nowait = true, desc = mapping[2] })
+  end
+end
+
+function M.attach(view)
+  views[view.after_window] = view
+  M.map_keys(view.before_buffer)
+  M.map_keys(view.after_buffer)
+end
+
+function M.detach(view)
+  views[view.after_window] = nil
+  for _, bufnr in ipairs { view.before_buffer, view.after_buffer, view.file_buffer } do
+    if vim.api.nvim_buf_is_valid(bufnr) then
+      for key in pairs(view_keys) do
+        pcall(vim.keymap.del, "n", key, { buffer = bufnr })
+      end
+    end
+  end
+end
+
+return M
