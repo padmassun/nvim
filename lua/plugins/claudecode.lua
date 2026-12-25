@@ -24,19 +24,11 @@ local function open_claude()
   vim.cmd(continue and "ClaudeCodeOpen --continue" or "ClaudeCodeOpen")
 end
 
--- Show Claude and add the current line (or the selected lines) to its prompt as an @mention
-local function show_claude_with_cursor_context()
-  local file_path = vim.api.nvim_buf_get_name(0)
-  local is_file = vim.bo.buftype == "" and vim.uv.fs_stat(file_path) ~= nil
-  local first_line, last_line = vim.fn.line "v", vim.fn.line "."
-  if first_line > last_line then
-    first_line, last_line = last_line, first_line
-  end
-
+-- Show Claude without adding text to its prompt. Claude already sees what is selected in Neovim, and
+-- <Leader>as adds a selection to the prompt as an @mention.
+local function show_claude()
   require("user.claude_window").close_in_other_tabs()
   open_claude()
-  -- Claude counts lines from 0
-  if is_file then require("claudecode").send_at_mention(file_path, first_line - 1, last_line - 1, "cursor") end
 end
 
 -- Lualine reads "%" as a special character, so it has to be doubled
@@ -68,7 +60,7 @@ return {
       require("user.claude_window").setup()
     end,
     keys = {
-      { toggle_key, show_claude_with_cursor_context, mode = { "n", "i", "x" }, desc = "Show Claude with current line" },
+      { toggle_key, show_claude, mode = { "n", "i", "x" }, desc = "Show Claude" },
       -- Same key as "Send selection" in visual mode, but for the file under the cursor in the file tree
       { "<Leader>as", "<cmd>ClaudeCodeTreeAdd<cr>", desc = "Add file to Claude", ft = "neo-tree" },
       { "<Leader>al", function() require("user.claude_review").show_changes() end, desc = "List Claude's changes" },
