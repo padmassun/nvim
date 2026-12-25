@@ -12,9 +12,10 @@ local M = {}
 local cache_folder = (vim.env.XDG_CACHE_HOME or vim.uv.os_homedir() .. "/.cache") .. "/claude-changes"
 local diff_view = require "user.claude_diff_view"
 local history = require "user.claude_history"
+local sidebar = require "user.claude_sidebar"
 local text_diff = vim.text and vim.text.diff or vim.diff
 
-local close_diff_tab, open_diff, show_session, undo_last_group -- defined below
+local close_diff_tab, open_diff, show_session, undo_last_group, keep_all, restore_all -- defined below
 local skipped_by_undo = {} -- answers that could not be undone, so that undo goes on with older ones
 
 local function notify(message, level) vim.notify(message, level or vim.log.levels.INFO, { title = "Claude changes" }) end
@@ -79,17 +80,34 @@ local function changed_files(session)
   return changes
 end
 
+-- Whether a session has a record of a file in the folder
+local function has_record_in(records_folder, folder)
+  for _, record_file in ipairs(history.json_files(records_folder)) do
+    local record = read_json(record_file)
+    if record and record.path and vim.fs.relpath(folder, record.path) then return true end
+  end
+  return false
+end
+
 -- All sessions. With a folder: only sessions that were started in it, in a folder above it or in a
--- folder below it. From a folder above, only the files in "folder" count.
+-- folder below it, or that changed files in it. From a folder above or elsewhere, only the files in
+-- "folder" count.
 local function find_sessions(folder)
   local sessions = {}
   for name in vim.fs.dir(cache_folder) do
     local records_folder = cache_folder .. "/" .. name
     local info = read_json(records_folder .. "/session.json")
     local started_above = info and folder and info.folder ~= folder and vim.fs.relpath(info.folder, folder) ~= nil
-    if info and (not folder or started_above or vim.fs.relpath(folder, info.folder)) then
+    local started_in = info and folder and vim.fs.relpath(folder, info.folder) ~= nil
+    local from_elsewhere = info
+      and folder
+      and not started_above
+      and not started_in
+      and has_record_in(records_folder, folder)
+    if info and (not folder or started_above or started_in or from_elsewhere) then
+      local only_files_in = (started_above or from_elsewhere) and folder or nil
       table.insert(sessions, {
-        session = { records_folder = records_folder, only_files_in = started_above and folder or nil },
+        session = { records_folder = records_folder, only_files_in = only_files_in },
         folder = info.folder,
       })
     end
@@ -232,6 +250,98 @@ local function finish_review_of_file(session, path)
   end
 end
 
+-- The number of added and removed lines of a file
+local function line_counts(change)
+  local function with_end(text)
+    text = (text or ""):gsub("\r\n", "\n")
+    return (text == "" or text:sub(-1) == "\n") and text or text .. "\n"
+  end
+  local added, removed = 0, 0
+  for _, hunk in ipairs(text_diff(with_end(change.original), with_end(change.current), { result_type = "indices" })) do
+    removed, added = removed + hunk[2], added + hunk[4]
+  end
+  return added, removed
+end
+
+local function sidebar_items(session)
+  return vim.tbl_map(function(change)
+    local added, removed = line_counts(change)
+    local name = vim.fn.fnamemodify(change.path, ":~:.")
+    return { path = change.path, name = name, status = change.status, added = added, removed = removed, change = change }
+  end, changed_files(session))
+end
+
+local function has_unsaved_diff()
+  local review = vim.t.claude_review
+  local bufnr = review and buffer_of(review.path)
+  if bufnr and vim.bo[bufnr].modified then
+    notify("Save this file first", vim.log.levels.WARN)
+    return true
+  end
+  return false
+end
+
+-- After an answer from the list: the next file when the open one is done, or else the list again
+local function after_sidebar_answer(session)
+  local path = vim.t.claude_review.path
+  for _, change in ipairs(changed_files(session)) do
+    if change.path == path then
+      sidebar.refresh()
+      return
+    end
+  end
+  finish_review_of_file(session, path)
+end
+
+local function sidebar_actions(session)
+  local function accept(change)
+    if not change or has_unsaved_diff() then return end
+    keep(change)
+    after_sidebar_answer(session)
+  end
+  local function reject(change)
+    if not change or has_unsaved_diff() then return end
+    if restore(change) then after_sidebar_answer(session) end
+  end
+  return {
+    ["<CR>"] = {
+      function(change)
+        if not change then return end
+        if change.status == "deleted" then
+          notify "This file no longer exists. Press r to restore it."
+          return
+        end
+        if has_unsaved_diff() then return end
+        close_diff_tab()
+        open_diff(change, session)
+      end,
+      "open the diff",
+    },
+    a = { accept, "accept the file" },
+    r = { reject, "reject the file" },
+    d = { reject, "reject the file" },
+    A = {
+      function()
+        if not has_unsaved_diff() and keep_all(session) then close_diff_tab() end
+      end,
+      "accept all files",
+    },
+    D = {
+      function()
+        if not has_unsaved_diff() and restore_all(session) then after_sidebar_answer(session) end
+      end,
+      "reject all files",
+    },
+    u = { function() M.undo(session) end, "undo the last answer" },
+    q = {
+      function()
+        if not has_unsaved_diff() then close_diff_tab() end
+      end,
+      "close the review",
+    },
+  }
+end
+
 -- Original on the left, current file on the right, in a new tab.
 -- Starts at the first change, or at the last one with start_at_end. Returns the view.
 function open_diff(change, session, start_at_end)
@@ -258,6 +368,11 @@ function open_diff(change, session, start_at_end)
   local files_left = ("file %d of %d left"):format(position, #files)
   if deleted_count > 0 then files_left = files_left .. (", and %d deleted"):format(deleted_count) end
   set_diff_titles(before_window, after_window, change.path, files_left)
+  sidebar.open {
+    path = change.path,
+    list = function() return sidebar_items(session) end,
+    actions = sidebar_actions(session),
+  }
 
   local answer -- the one that is being given, until it is saved in the history
   local function save_answer()
@@ -293,6 +408,7 @@ function open_diff(change, session, start_at_end)
       file:write(table.concat(lines, line_break) .. (original:sub(-1) == "\n" and line_break or ""))
       file:close()
       save_answer()
+      sidebar.refresh()
     end,
     -- Rejecting a file that Claude created means deleting it
     reject = function()
@@ -304,6 +420,7 @@ function open_diff(change, session, start_at_end)
     rejected = function()
       vim.api.nvim_buf_call(after_buffer, function() vim.cmd "silent noautocmd write" end)
       save_answer()
+      sidebar.refresh()
     end,
     finish = function()
       forget(change)
@@ -343,7 +460,7 @@ local function diff_text(change)
 end
 
 -- Returns true when the user confirmed
-local function keep_all(session)
+function keep_all(session)
   local changes = changed_files(session)
   local question = ("Keep all changes in %d files?"):format(#changes)
   if #changes == 0 or vim.fn.confirm(question, "&Yes\n&No", 2) ~= 1 then return false end
@@ -356,7 +473,7 @@ local function keep_all(session)
 end
 
 -- Returns true when the user confirmed. Files that could not be restored stay in the list.
-local function restore_all(session)
+function restore_all(session)
   local changes = changed_files(session)
   if #changes == 0 then return false end
   local new_count = #vim.tbl_filter(function(change) return change.status == "new" end, changes)
@@ -449,12 +566,23 @@ local function show_undone(undone, session)
 end
 
 function show_session(session)
+  -- Only deleted files have no diff to put the list beside, so those are shown in a popup
+  local with_diff = files_with_diff(session)
+  if with_diff[1] then
+    close_diff_tab()
+    open_diff(with_diff[1], session)
+    return
+  end
+
   local function find_items()
     return vim.tbl_map(function(change)
       local name = vim.fn.fnamemodify(change.path, ":~:.")
+      local added, removed = line_counts(change)
       return {
         text = name,
         name = name,
+        added = added,
+        removed = removed,
         change = change,
         preview = { text = diff_text(change), ft = "diff" },
       }
@@ -486,7 +614,12 @@ function show_session(session)
     format = function(item)
       local highlight = { new = "Added", changed = "Changed", deleted = "Removed" }
       local status = item.change.status
-      return { { ("%-8s "):format(status), highlight[status] }, { item.name } }
+      return {
+        { ("%-8s "):format(status), highlight[status] },
+        { item.name },
+        { ("  +%d"):format(item.added), "Added" },
+        { (" -%d"):format(item.removed), "Removed" },
+      }
     end,
     confirm = function(picker, item)
       picker:close()

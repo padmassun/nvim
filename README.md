@@ -169,6 +169,16 @@ backup before a change, and adds:
 On Windows, `~` is your user folder (`%USERPROFILE%`). Run the script again if you move or replace Python, because
 the hooks there use its full path.
 
+To also list shell command changes in folders outside the one Claude was started in, put them in
+`~/.claude/review-folders`, one per line:
+
+```
+~/.config/nvim
+```
+
+When Claude starts in a folder that is not on this list, `check_folder.py` shows a warning with the command that
+adds it. Run the setup script again to install this on a computer that was set up earlier.
+
 Both hooks delete copies that were not used for 14 days.
 
 #### Private settings

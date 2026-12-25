@@ -2,7 +2,8 @@
 """Connects this Neovim config to Claude Code. Safe to run again, for example after an update.
 
 It works on Linux, WSL, macOS and Windows, and changes two things:
-    ~/.claude/settings.json       adds the hooks for the review list, the status line, and DEFAULTS
+    ~/.claude/settings.json       adds the hooks for the review list and the folder warning, the status line,
+                                  and DEFAULTS
     ~/.local/bin/claude-review    starts claude_review.py (on Windows: claude-review.cmd)
 
 Everything else in settings.json stays as it is, and a backup is made before a change. This repository
@@ -36,6 +37,7 @@ HOOKS = [
     ("PostToolUse", "Bash|PowerShell", "record_shell_changes.py", 60),
     ("PostToolUseFailure", "Bash|PowerShell", "record_shell_changes.py", 60),
     ("UserPromptSubmit", None, "record_shell_changes.py", 60),
+    ("SessionStart", "startup|resume", "check_folder.py", 10),
 ]
 HOOK_SCRIPTS = {script for _, _, script, _ in HOOKS}
 

@@ -158,7 +158,8 @@ def sessions(folder):
         info = read_json(os.path.join(entry.path, "session.json"))
         if not info:
             continue
-        if folder and not is_in_folder(info["folder"], folder) and not is_in_folder(folder, info["folder"]):
+        is_related = folder and (is_in_folder(info["folder"], folder) or is_in_folder(folder, info["folder"]))
+        if folder and not is_related and not open_files(entry.path, folder):
             continue
         found.append((entry.stat().st_mtime, entry.path, info["folder"]))
     return [(path, started_in) for _, path, started_in in sorted(found, reverse=True)]

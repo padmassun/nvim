@@ -18,6 +18,9 @@ local after_colors = vim.api.nvim_create_namespace "user_claude_after_colors"
 -- Both are also used for the next diffs, until Neovim is closed
 M.line_by_line = true
 M.wrap = true -- follows <Leader>uw and :set wrap inside a diff
+M.fold = false -- f inside a diff hides the unchanged lines, except those around a change
+
+local CONTEXT_LINES = 3
 
 local wrap_outside_diffs -- to put back in a window that stays open after its diff
 local is_applying_wrap = false
@@ -227,6 +230,49 @@ function M.show_lines_above_top(view)
   end
 end
 
+-- The ranges of lines that are far from every change, as { first, last }
+local function unchanged_ranges(changes, line_count)
+  local ranges, next_line = {}, 1
+  for _, change in ipairs(changes) do
+    local first = math.max(change.after.first, 1)
+    local last = math.max(change.after.first + change.after.count - 1, first)
+    if first - CONTEXT_LINES - next_line >= 2 then table.insert(ranges, { next_line, first - CONTEXT_LINES - 1 }) end
+    next_line = math.max(next_line, last + CONTEXT_LINES + 1)
+  end
+  if line_count - next_line >= 1 then table.insert(ranges, { next_line, line_count }) end
+  return ranges
+end
+
+-- nvim-ufo adds its own folds to the windows of a file, such as one for a whole section of Markdown,
+-- which would hide the diff. So it leaves the file alone while the line by line window is open.
+local function set_ufo(bufnr, is_on)
+  local is_installed, ufo = pcall(require, "ufo")
+  if is_installed and vim.api.nvim_buf_is_valid(bufnr) then (is_on and ufo.attach or ufo.detach)(bufnr) end
+end
+
+-- Line by line, the folds are made here. Side by side, Neovim makes them for its diff.
+function M.apply_folds(view, changes)
+  if M.is_open(view) then
+    local ranges = M.fold and unchanged_ranges(changes, vim.api.nvim_buf_line_count(view.after_buffer)) or {}
+    vim.api.nvim_win_call(view.inline_window, function()
+      vim.wo[0][0].foldmethod = "manual"
+      vim.cmd "normal! zE"
+      vim.wo[0][0].foldenable = M.fold
+      vim.wo[0][0].foldlevel = 0
+      for _, range in ipairs(ranges) do
+        vim.cmd(("%d,%dfold"):format(range[1], range[2]))
+      end
+    end)
+    return
+  end
+  for _, window in ipairs { view.before_window, view.after_window } do
+    vim.api.nvim_win_call(window, function()
+      vim.wo[0][0].foldenable = true
+      vim.wo[0][0].foldlevel = M.fold and 0 or 99
+    end)
+  end
+end
+
 -- Draws the changes again. changes: as in claude_diff_view.lua
 function M.draw(view, changes)
   if not M.is_open(view) then return end
@@ -277,6 +323,7 @@ function M.draw(view, changes)
       end
     end
   end
+  M.apply_folds(view, changes)
   M.show_lines_above_top(view)
 end
 
@@ -305,6 +352,7 @@ end
 local function forget_window(view)
   if view.inline_group then vim.api.nvim_del_augroup_by_id(view.inline_group) end
   view.inline_group, view.inline_window = nil, nil
+  set_ufo(view.after_buffer, true)
   if vim.api.nvim_buf_is_valid(view.after_buffer) then
     vim.api.nvim_buf_clear_namespace(view.after_buffer, marks, 0, -1)
   end
@@ -338,6 +386,7 @@ function M.open(view, changes_of)
   config.zindex = 20 -- below Claude, pickers and messages
   local window = vim.api.nvim_open_win(view.after_buffer, take_focus, config)
   view.inline_window = window
+  set_ufo(view.after_buffer, false)
 
   local options = {
     diff = false,

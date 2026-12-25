@@ -227,8 +227,26 @@ function M.toggle_layout()
     inline_view.open(view, changes_of)
   else
     inline_view.close(view)
+    inline_view.apply_folds(view, changes_of(view))
     vim.cmd "normal! zvzz"
   end
+end
+
+-- Hide or show the unchanged lines, in this diff and the next ones
+function M.toggle_fold()
+  local view = view_of_current_window()
+  if not view then return end
+  inline_view.fold = not inline_view.fold
+  inline_view.apply_folds(view, changes_of(view))
+  vim.cmd "normal! zz"
+end
+
+-- The line by line window floats, so Neovim finds no window on its right. Side by side, the usual
+-- window movement reaches the list from the right side.
+function M.move_right()
+  local view = view_of_current_window()
+  local is_inline = view and view.inline_window == vim.api.nvim_get_current_win()
+  if not (is_inline and require("user.claude_sidebar").focus()) then vim.cmd "wincmd l" end
 end
 
 -- Single keys that only work inside a diff view. M.detach removes them again.
@@ -242,6 +260,8 @@ local view_keys = {
   r = { M.reject_change, "Reject this change" },
   u = { M.undo, "Undo the last answer" },
   t = { M.toggle_layout, "Toggle side by side / line by line" },
+  f = { M.toggle_fold, "Fold or unfold unchanged lines" },
+  ["<C-l>"] = { M.move_right, "Window on the right, or the list of files" },
 }
 
 function M.map_keys(bufnr)
@@ -258,7 +278,11 @@ function M.attach(view)
   M.map_keys(view.after_buffer)
   inline_view.color_sides(view)
   inline_view.apply_wrap(view)
-  if inline_view.line_by_line then inline_view.open(view, changes_of) end
+  if inline_view.line_by_line then
+    inline_view.open(view, changes_of)
+  else
+    inline_view.apply_folds(view, changes_of(view))
+  end
 end
 
 function M.detach(view)
