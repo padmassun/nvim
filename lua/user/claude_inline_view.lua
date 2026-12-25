@@ -16,8 +16,8 @@ local before_colors = vim.api.nvim_create_namespace "user_claude_before_colors"
 local after_colors = vim.api.nvim_create_namespace "user_claude_after_colors"
 
 -- Both are also used for the next diffs, until Neovim is closed
-M.line_by_line = false
-M.wrap = false -- follows <Leader>uw and :set wrap inside a diff
+M.line_by_line = true
+M.wrap = true -- follows <Leader>uw and :set wrap inside a diff
 
 local wrap_outside_diffs -- to put back in a window that stays open after its diff
 local is_applying_wrap = false
