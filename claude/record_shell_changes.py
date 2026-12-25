@@ -172,6 +172,8 @@ def reviewed_contents(started):
     the snapshot, but that is not a change by Claude. The hash is None for a deleted file.
     """
     contents = set()
+    if not os.path.isdir(record_original.CACHE_FOLDER):
+        return contents  # nothing was recorded yet, so nothing was answered
     for session in os.scandir(record_original.CACHE_FOLDER):
         try:
             entries = [entry for entry in os.scandir(os.path.join(session.path, "history")) if entry.is_file()]
