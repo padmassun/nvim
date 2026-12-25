@@ -7,6 +7,23 @@ local toggle_key = "<C-g>"
 local status_file = ("%s/claude-status-%d.txt"):format(vim.fn.stdpath "cache", vim.fn.getpid())
 local claude_status = ""
 
+-- Claude keeps the conversations of a folder under its config folder, in a folder named after the path
+local function has_saved_conversation()
+  local config_folder = vim.env.CLAUDE_CONFIG_DIR or vim.fn.expand "~/.claude"
+  local project = vim.fn.getcwd():gsub("[^%w]", "-")
+  return #vim.fn.glob(("%s/projects/%s/*.jsonl"):format(config_folder, project), true, true) > 0
+end
+
+-- The first open after Neovim starts continues the last conversation of the folder. A running Claude is
+-- only shown again, and after it exits, the next open starts a new conversation.
+local opened_before = false
+local function open_claude()
+  local is_running = require("claudecode.terminal").get_active_terminal_bufnr() ~= nil
+  local continue = not opened_before and not is_running and has_saved_conversation()
+  opened_before = true
+  vim.cmd(continue and "ClaudeCodeOpen --continue" or "ClaudeCodeOpen")
+end
+
 -- Show Claude and add the current line (or the selected lines) to its prompt as an @mention
 local function show_claude_with_cursor_context()
   local file_path = vim.api.nvim_buf_get_name(0)
@@ -17,7 +34,7 @@ local function show_claude_with_cursor_context()
   end
 
   require("user.claude_window").close_in_other_tabs()
-  vim.cmd "ClaudeCodeOpen"
+  open_claude()
   -- Claude counts lines from 0
   if is_file then require("claudecode").send_at_mention(file_path, first_line - 1, last_line - 1, "cursor") end
 end
