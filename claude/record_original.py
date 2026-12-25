@@ -14,6 +14,7 @@ It never blocks an edit: on any problem it prints the reason to stderr and lets 
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -37,8 +38,22 @@ def write_json(path, data):
     os.replace(temporary_path, path)
 
 
+def read_call():
+    """The data of the hook. Claude Code sends UTF-8, but Windows would read text as another encoding."""
+    return json.loads(sys.stdin.buffer.read())
+
+
+def native_path(path):
+    """On Windows, Git Bash can write C:/folder as /c/folder."""
+    return re.sub(r"^/([a-zA-Z])(?=/|$)", r"\1:", path) if os.name == "nt" else path
+
+
+def working_folder_of(call):
+    return native_path(call.get("cwd") or os.getcwd())
+
+
 def project_folder_of(call):
-    return os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or call.get("cwd") or os.getcwd())
+    return os.path.realpath(native_path(os.environ.get("CLAUDE_PROJECT_DIR") or "") or working_folder_of(call))
 
 
 def open_session(call):
@@ -63,12 +78,13 @@ def record_path(session_folder, file_path):
 
 
 def main():
-    call = json.load(sys.stdin)
+    call = read_call()
     tool_input = call.get("tool_input") or {}
     file_path = tool_input.get("file_path") or tool_input.get("notebook_path")
     if not file_path:
         return
-    file_path = os.path.realpath(os.path.join(call.get("cwd") or os.getcwd(), os.path.expanduser(file_path)))
+    file_path = os.path.expanduser(native_path(file_path))
+    file_path = os.path.realpath(os.path.join(working_folder_of(call), file_path))
     session_folder = open_session(call)
     if not session_folder:
         return

@@ -94,7 +94,8 @@ def write_file(path, content, mode=None):
 
 def write_private_file(path, content):
     """For the copies in the cache: they can hold private content, so only this user may read them."""
-    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as file:
+    binary = getattr(os, "O_BINARY", 0)  # without it, Windows changes the line breaks
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | binary, 0o600), "wb") as file:
         file.write(content)
 
 
@@ -141,7 +142,8 @@ def save_state(path, record_file, before, after):
 
 
 def is_in_folder(path, folder):
-    return path == folder or path.startswith(folder.rstrip("/") + "/")
+    path, folder = os.path.normcase(path), os.path.normcase(folder)  # Windows ignores upper and lower case
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
 
 
 def sessions(folder):
@@ -201,7 +203,9 @@ def run_git_on_texts(command, texts, accepted_codes):
         for index, text in enumerate(texts):
             paths.append(os.path.join(folder, str(index)))
             write_private_file(paths[-1], text)
-        result = subprocess.run(["git", *command, *paths], cwd=folder, capture_output=True, check=False)
+        # With autocrlf, which is common on Windows, git would not see changed line endings
+        command = ["git", "-c", "core.autocrlf=false", *command, *paths]
+        result = subprocess.run(command, cwd=folder, capture_output=True, check=False)
     return result.stdout if result.returncode in accepted_codes else None
 
 
@@ -378,8 +382,9 @@ def color(text, code):
 
 
 def show_path(path):
-    relative = os.path.relpath(path)
-    return path if relative.startswith("..") else relative
+    """Relative to the current folder, for files in it. The recorded paths have no symbolic links."""
+    folder = os.path.realpath(os.getcwd())
+    return os.path.relpath(path, folder) if is_in_folder(path, folder) else path
 
 
 def text_of(line):
@@ -662,6 +667,9 @@ def main():
         "history": command_history,
         "undo": command_undo,
     }
+    sys.stdout.reconfigure(errors="replace")  # a Windows console cannot show every character
+    if os.name == "nt":
+        os.system("")  # turns on colors in older Windows consoles
     options = parse_arguments()
     try:
         commands[options.command](options)

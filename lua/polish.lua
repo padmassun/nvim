@@ -58,7 +58,7 @@ end, { desc = "Copy 'cd && python <file>' command to clipboard" })
 local function restore_session_of_folder_argument()
   local folder = vim.fn.argv(0)
   if vim.fn.argc() ~= 1 or vim.fn.isdirectory(folder) == 0 then return end
-  folder = vim.fn.fnamemodify(folder, ":p"):gsub("(.)/$", "%1")
+  folder = vim.fn.fnamemodify(folder, ":p"):gsub("([^:])[/\\]$", "%1") -- but keep "/" and "C:\"
 
   local session_file = require("resession.util").get_session_file(folder, "dirsession")
   if vim.fn.filereadable(session_file) == 0 then return end

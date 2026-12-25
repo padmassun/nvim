@@ -6,10 +6,10 @@ command does not say which files it will change, so this hook compares the proje
 and after each command, and adds the differences to the same records for the review list.
 
 It runs for these events:
-    PreToolUse (Bash)            brings the snapshot of the project folder up to date
-    PostToolUse (Bash)           records what differs from the snapshot
-    PostToolUseFailure (Bash)    the same, because a failed command can have changed files too
-    UserPromptSubmit             forgets commands that never ran, for example denied ones
+    PreToolUse (Bash, PowerShell)            brings the snapshot of the project folder up to date
+    PostToolUse (Bash, PowerShell)           records what differs from the snapshot
+    PostToolUseFailure (Bash, PowerShell)    the same, because a failed command can have changed files too
+    UserPromptSubmit                         forgets commands that never ran, for example denied ones
 
 The snapshot is one SQLite file for each project folder, in ~/.cache/claude-snapshots. The first
 command copies all files, and later ones only the files with another size or time.
@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import stat
 import sys
 import time
 
@@ -49,6 +50,13 @@ class FolderTooLarge(Exception):
     pass
 
 
+def is_junction(entry):
+    """A Windows folder that points to another one, possibly to a folder above it."""
+    if os.name != "nt":
+        return False
+    return entry.stat(follow_symlinks=False).st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+
+
 def scan(project_folder):
     """Returns {path: (size, modified time, changed time)} of all files to watch."""
     files = {}
@@ -64,7 +72,7 @@ def scan(project_folder):
         for entry in entries:
             try:
                 if entry.is_dir(follow_symlinks=False):
-                    if entry.name not in SKIPPED_FOLDERS:
+                    if entry.name not in SKIPPED_FOLDERS and not is_junction(entry):
                         folders.append(entry.path)
                     continue
                 if not entry.is_file(follow_symlinks=False) or entry.name.endswith(SKIPPED_ENDINGS):
@@ -218,7 +226,7 @@ def show_message(text):
 
 
 def main():
-    call = json.load(sys.stdin)
+    call = record_original.read_call()
     event = call.get("hook_event_name")
     project_folder = record_original.project_folder_of(call)
     path = snapshot_path(project_folder)

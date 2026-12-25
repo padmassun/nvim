@@ -4,7 +4,9 @@ local python_line_length = "100"
 
 -- Only corrects the indentation of Django templates; it never moves tags or line breaks.
 -- Mason does not have it, see README.md for the installation.
-local djhtml_command = vim.fn.expand "~/.local/opt/djhtml/bin/djhtml"
+local djhtml_command = vim.fn.expand(
+  vim.fn.has "win32" == 1 and "~/.local/opt/djhtml/Scripts/djhtml.exe" or "~/.local/opt/djhtml/bin/djhtml"
+)
 
 ---@type LazySpec
 return {

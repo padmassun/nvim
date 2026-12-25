@@ -1,1 +1,6 @@
 lazy-lock.json
+
+# Local Claude Code settings: this repository is public
+.claude/
+CLAUDE.local.md
+__pycache__/

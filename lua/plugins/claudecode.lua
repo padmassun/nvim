@@ -3,7 +3,7 @@
 
 local toggle_key = "<C-g>"
 
--- ~/.claude/statusline.py writes Claude's token and limit usage here for our status line
+-- claude/statusline.py writes Claude's token and limit usage here for our status line
 local status_file = ("%s/claude-status-%d.txt"):format(vim.fn.stdpath "cache", vim.fn.getpid())
 local claude_status = ""
 

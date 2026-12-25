@@ -27,6 +27,16 @@ function M.read_json(path)
   return ok and data or nil
 end
 
+-- The paths of the .json files in a folder. (glob() would treat special characters in the path as a
+-- pattern, and finds nothing then.)
+function M.json_files(folder)
+  local files = {}
+  for name in vim.fs.dir(folder) do
+    if name:find "%.json$" then table.insert(files, folder .. "/" .. name) end
+  end
+  return files
+end
+
 -- Returns true, or false and the reason
 local function write_file(path, content)
   local file, reason = io.open(path, "wb")
@@ -41,7 +51,7 @@ local function write_json(path, data)
   local temporary_path = path .. ".tmp"
   local ok, reason = write_file(temporary_path, vim.json.encode(data))
   if ok then
-    ok, reason = os.rename(temporary_path, path)
+    ok, reason = vim.uv.fs_rename(temporary_path, path) -- os.rename cannot replace a file on Windows
   end
   return ok, reason
 end
@@ -144,7 +154,7 @@ end
 function M.entries(records_folders)
   local entries = {}
   for _, records_folder in ipairs(records_folders) do
-    for _, file in ipairs(vim.fn.glob(records_folder .. "/history/*.json", true, true)) do
+    for _, file in ipairs(M.json_files(records_folder .. "/history")) do
       local entry = M.read_json(file)
       if entry and entry.path then
         entry.file, entry.id = file, vim.fn.fnamemodify(file, ":t:r")

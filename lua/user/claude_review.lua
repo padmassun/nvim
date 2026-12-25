@@ -5,11 +5,11 @@
 -- delete the copy, so the next edit by Claude starts a new comparison. claude_history.lua remembers
 -- these answers and can undo them.
 --
--- Files that Claude only changed through shell commands are not recorded.
+-- claude/record_shell_changes.py does the same for files that Claude changes through shell commands.
 
 local M = {}
 
-local cache_folder = (vim.env.XDG_CACHE_HOME or vim.fn.expand "~/.cache") .. "/claude-changes"
+local cache_folder = (vim.env.XDG_CACHE_HOME or vim.uv.os_homedir() .. "/.cache") .. "/claude-changes"
 local diff_view = require "user.claude_diff_view"
 local history = require "user.claude_history"
 local text_diff = vim.text and vim.text.diff or vim.diff
@@ -52,7 +52,7 @@ local read_file, read_json = history.read_file, history.read_json
 -- session: { records_folder, only_files_in }, where only_files_in is optional
 local function changed_files(session)
   local changes = {}
-  for _, record_file in ipairs(vim.fn.glob(session.records_folder .. "/*.json", true, true)) do
+  for _, record_file in ipairs(history.json_files(session.records_folder)) do
     local record = read_json(record_file)
     local is_wanted = record
       and record.path
@@ -83,11 +83,11 @@ end
 -- folder below it. From a folder above, only the files in "folder" count.
 local function find_sessions(folder)
   local sessions = {}
-  for _, session_file in ipairs(vim.fn.glob(cache_folder .. "/*/session.json", true, true)) do
-    local info = read_json(session_file)
+  for name in vim.fs.dir(cache_folder) do
+    local records_folder = cache_folder .. "/" .. name
+    local info = read_json(records_folder .. "/session.json")
     local started_above = info and folder and info.folder ~= folder and vim.fs.relpath(info.folder, folder) ~= nil
     if info and (not folder or started_above or vim.fs.relpath(folder, info.folder)) then
-      local records_folder = vim.fs.dirname(session_file)
       table.insert(sessions, {
         session = { records_folder = records_folder, only_files_in = started_above and folder or nil },
         folder = info.folder,

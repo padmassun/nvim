@@ -3,7 +3,9 @@
 -- Use the newer Node.js from ~/.local/opt/node inside Neovim: the HTML, CSS, JSON and TypeScript
 -- language servers and prettierd do not run on the system's Node 12
 local node_folder = vim.fn.expand "~/.local/opt/node/bin"
-if vim.fn.isdirectory(node_folder) == 1 then vim.env.PATH = node_folder .. ":" .. vim.env.PATH end
+if vim.fn.isdirectory(node_folder) == 1 then
+  vim.env.PATH = node_folder .. (vim.fn.has "win32" == 1 and ";" or ":") .. vim.env.PATH
+end
 
 local lazypath = vim.env.LAZY or vim.fn.stdpath "data" .. "/lazy/lazy.nvim"
 

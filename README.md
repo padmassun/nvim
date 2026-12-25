@@ -2,19 +2,20 @@
 
 ## Tools to install first
 
-These commands are for Ubuntu / WSL (x86_64). Install the tools before the first start of Neovim.
+Install the tools before the first start of Neovim. The first sections are for Ubuntu / WSL (x86_64); on Windows,
+use the [Windows tools](#windows-tools) section instead.
 
 | Tool | Needed for | Required |
 |---|---|---|
 | Neovim 0.13 | The editor | Yes |
-| git, curl, unzip, tar | Downloading plugins and Mason packages | Yes |
-| gcc, make | Building treesitter parsers | Yes |
+| git, curl, unzip, tar | Downloading plugins and Mason packages | Yes (Windows: only git) |
+| gcc, make | Building treesitter parsers | Yes (Windows: only gcc) |
 | ripgrep (`rg`) | Searching in files (`<Leader>fw`) | Yes |
 | Python 3 with venv and pip | Mason's Python tools (black, isort, debugpy) | Yes |
-| Node.js 24 | HTML, CSS, JSON and TypeScript language servers, prettier | Yes |
+| Node.js 24 or newer | HTML, CSS, JSON and TypeScript language servers, prettier | Yes |
 | djhtml | Correcting the indentation of Django templates on save | Optional |
 | Nerd Font | Icons | Yes |
-| xsel | Sharing the clipboard with the system | Yes |
+| xsel | Sharing the clipboard with the system | Yes (not on Windows) |
 | lazygit | Git window (`<Leader>gg`) | Optional |
 | Claude Code | AI assistant (`<C-g>`, `<Leader>a`) | Optional |
 
@@ -78,83 +79,109 @@ sudo install lazygit /usr/local/bin/
 
 Check with `lazygit --version`.
 
+### Windows tools
+
+For Windows 10 and 11, in PowerShell. If `winget` is missing, install "App Installer" from the Microsoft Store.
+
+```powershell
+winget install --exact --id Neovim.Neovim
+winget install --exact --id Git.Git
+winget install --exact --id BurntSushi.ripgrep.MSVC
+winget install --exact --id BrechtSanders.WinLibs.POSIX.UCRT
+winget install --exact --id Python.Python.3.13
+winget install --exact --id OpenJS.NodeJS.LTS
+```
+
+Optional: lazygit, and a Nerd Font (or see "Nerd Font" below).
+
+```powershell
+winget install --exact --id JesseDuffield.lazygit
+winget install --exact --id DEVCOM.JetBrainsMonoNerdFont
+```
+
+Open a new terminal, so that it finds the new programs, and check them:
+
+```powershell
+nvim --version
+git --version
+rg --version
+gcc --version
+python --version
+node --version
+```
+
+If `python` opens the Microsoft Store, turn off its aliases in the Windows settings, under "App execution aliases".
+
+djhtml (optional, for Django templates):
+
+```powershell
+python -m venv "$HOME\.local\opt\djhtml"
+& "$HOME\.local\opt\djhtml\Scripts\python.exe" -m pip install djhtml==3.0.11
+```
+
+Check with `& "$HOME\.local\opt\djhtml\Scripts\djhtml.exe" --version`.
+
 ### Claude Code
+
+Linux, WSL and macOS:
 
 ```sh
 curl -fsSL https://claude.ai/install.sh | bash
 ```
 
+Windows:
+
+```powershell
+winget install --exact --id Anthropic.ClaudeCode
+```
+
 Run `claude` once in a terminal to sign in.
 
-To review the files that Claude changed in a session (`<Leader>al`), also in folders without git, add these
-hooks to `~/.claude/settings.json`. Keep the hooks that are already there.
+Then, after cloning this config (see "Install this config"), connect the two.
 
-- `record_original.py` keeps a copy of each file before Claude first edits it, in `~/.cache/claude-changes`.
-- `record_shell_changes.py` finds files that Claude changes through shell commands. It keeps a copy of the
-  project folder in `~/.cache/claude-snapshots`, without files over 2 MB, logs, `.git`, `node_modules` and
-  Python environments. It does nothing in folders with more than 50,000 files or 1 GB.
-
-Both delete copies that were not used for 14 days.
-
-`claude_review.py` does the same review in a terminal, without Neovim, and works on the same changes and
-history. Link it to a folder in the `PATH`, then run `claude-review` in the project folder
-(`claude-review --help` lists the commands):
+Linux, WSL and macOS:
 
 ```sh
-ln -s ~/.config/nvim/claude/claude_review.py ~/.local/bin/claude-review
+python3 "${XDG_CONFIG_HOME:-$HOME/.config}/nvim/claude/setup_claude.py"
 ```
 
-To leave out more folders, for example where running services write their data, add their names to `env` in the
-same file: `"env": { "CLAUDE_REVIEW_SKIP_FOLDERS": "data:logs" }`.
+Windows, in PowerShell (Python 3.10 or newer):
 
-```json
-{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Edit|Write|NotebookEdit",
-        "hooks": [
-          { "type": "command", "command": "python3 ~/.config/nvim/claude/record_original.py", "timeout": 10 }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          { "type": "command", "command": "python3 ~/.config/nvim/claude/record_shell_changes.py", "timeout": 60 }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          { "type": "command", "command": "python3 ~/.config/nvim/claude/record_shell_changes.py", "timeout": 60 }
-        ]
-      }
-    ],
-    "PostToolUseFailure": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          { "type": "command", "command": "python3 ~/.config/nvim/claude/record_shell_changes.py", "timeout": 60 }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          { "type": "command", "command": "python3 ~/.config/nvim/claude/record_shell_changes.py", "timeout": 60 }
-        ]
-      }
-    ]
-  }
-}
+```powershell
+python "$env:LOCALAPPDATA\nvim\claude\setup_claude.py"
 ```
+
+It can be run again at any time. It keeps the settings that are already in `~/.claude/settings.json`, makes a
+backup before a change, and adds:
+
+- The hook `record_original.py`: keeps a copy of each file before Claude first edits it, in
+  `~/.cache/claude-changes`. The review list (`<Leader>al`) needs it, and also works in folders without git.
+- The hook `record_shell_changes.py`: finds files that Claude changes through shell commands. It keeps a copy
+  of the project folder in `~/.cache/claude-snapshots`, without files over 2 MB, logs, `.git`, `node_modules`
+  and Python environments. It does nothing in folders with more than 50,000 files or 1 GB.
+- The status line `statusline.py`: model, context and usage limits, in Claude and in Neovim's status line.
+- If not set yet: the dark theme, no spinner tips, and the `acceptEdits` permission mode, in which Claude edits
+  files without asking, in every project. Change `DEFAULTS` in `setup_claude.py` if you do not want this.
+- The command `claude-review` in `~/.local/bin` (on Windows `claude-review.cmd`): the same review in a terminal,
+  without Neovim. Run it in the project folder (`claude-review --help` lists the commands). The script tells you
+  when that folder is not in your `PATH` yet.
+
+On Windows, `~` is your user folder (`%USERPROFILE%`). Run the script again if you move or replace Python, because
+the hooks there use its full path.
+
+Both hooks delete copies that were not used for 14 days.
+
+#### Private settings
+
+This repository is public. Keep tokens, MCP servers, work hooks and folder names out of it: they belong in
+`~/.claude/settings.json` and `~/.claude.json` on each computer, and the setup script never copies them here.
+For example, to leave out more folders from the review, such as where running services write their data, add
+this to `~/.claude/settings.json`: `"env": { "CLAUDE_REVIEW_SKIP_FOLDERS": "data:logs" }`.
 
 ### Nerd Font
 
 Download a font from https://www.nerdfonts.com/font-downloads (for example UbuntuMono or CaskaydiaCove),
-install it, and select it in the terminal. On WSL, install it in Windows and select it in Windows Terminal
+install it, and select it in the terminal. On WSL, install it in Windows. In Windows Terminal, select it
 under Settings > Profiles > Defaults > Appearance.
 
 ## Install this config
@@ -169,13 +196,13 @@ git clone --single-branch -b astrovim https://github.com/padmassun/nvim.git "${X
 
 CMD:
 
-```sh
+```bat
 git clone --single-branch -b astrovim https://github.com/padmassun/nvim.git "%localappdata%\nvim"
 ```
 
-Powershell:
+PowerShell:
 
-```sh
+```powershell
 git clone --single-branch -b astrovim https://github.com/padmassun/nvim.git "${env:LOCALAPPDATA}\nvim"
 ```
 
@@ -183,4 +210,10 @@ git clone --single-branch -b astrovim https://github.com/padmassun/nvim.git "${e
 
 1. Run `nvim` and wait until all plugins are installed, then quit and start it again.
 2. Run `:Mason` to see whether the language servers and formatters are installed.
-3. Run `:checkhealth` if something does not work. Warnings about the Perl and Ruby providers can be ignored.
+3. To use Claude Code, run the setup script from the "Claude Code" section above.
+4. Run `:checkhealth` if something does not work. Warnings about the Perl and Ruby providers can be ignored.
+
+### Updating
+
+Run `git pull` in the config folder, then `:Lazy sync` in Neovim, and restart it. Until the plugins are updated,
+Neovim can start with an error such as `No specs found for module "astrocommunity..."`.
