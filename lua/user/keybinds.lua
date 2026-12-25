@@ -42,7 +42,12 @@ local terminal_keymaps_group = vim.api.nvim_create_augroup("user_terminal_keymap
 vim.api.nvim_create_autocmd("TermOpen", {
   group = terminal_keymaps_group,
   pattern = "term://*",
-  callback = function()
+  callback = function(event)
+    -- Not in the floating Claude window, so Claude Code receives these keys itself
+    local is_floating = vim.api.nvim_win_get_config(0).relative ~= ""
+    local command = event.match:match "//%d+:(.*)$" or ""
+    local program = command:match '^"?(.-)"?%s+%-' or command -- may be a full path
+    if is_floating and vim.fn.fnamemodify(program, ":t:r") == "claude" then return end
     local buffer_opts = { buffer = 0 }
     keymap("t", "<C-h>", [[<Cmd>wincmd h<CR>]], buffer_opts)
     keymap("t", "<C-j>", [[<Cmd>wincmd j<CR>]], buffer_opts)
