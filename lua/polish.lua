@@ -1,6 +1,7 @@
 -- This will run last in the setup process.
 require "user.options"
 require "user.keybinds"
+require "user.claude_hook_note"
 
 -- Neovim only recognises a Django template by the {% tags %} near its top. Treat every HTML file in a
 -- template folder as one, so that prettier never formats it.
