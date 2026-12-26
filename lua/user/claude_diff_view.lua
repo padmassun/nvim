@@ -2,6 +2,7 @@
 --
 -- A "view" is one side-by-side diff, either an edit that Claude proposes or a file of the review
 -- list (both are set up in claude_review.lua):
+--   path                           the file
 --   before_window, before_buffer   the original text
 --   after_window, after_buffer     the text with the changes
 --   may_change()        optional: returns false when nothing may be changed now
@@ -12,6 +13,9 @@
 --   reject()            optional: handles a rejection itself when it returns true
 --   rejected()          optional: runs after a change was put back on the AFTER side
 --   finish()            runs when no changes are left
+--   answer(change, accept, is_last)  optional: replaces the steps above. It gives the answer itself, and
+--                       returns "change" when that worked, "file" when it was for the whole file, or nil.
+--                       The change then disappears from the diff, also a rejected one.
 --   open_other_file(direction, start_at_end)  optional: opens the next (1) or previous (-1)
 --                       file at its first or last change, returns false when there is none
 --   show_inline_title(window)  optional: sets the title of the line by line window
@@ -93,6 +97,53 @@ local function change_under_cursor(view)
   end
 end
 
+-- What is under the cursor, to tell Claude about it: { path, first, last, removed }. The lines are those
+-- of the file as it is now, and removed is the text that they replaced. In a diff it is the whole
+-- change under the cursor, or else the line. With first and last it is those lines of the window.
+-- Returns nil in a window without a file.
+function M.reference(first, last)
+  local cursor_line = vim.api.nvim_win_get_cursor(0)[1]
+  local view = view_of_current_window()
+  if not view then
+    local name = vim.api.nvim_buf_get_name(0)
+    if vim.bo.buftype ~= "" or name == "" then return nil end
+    return { path = name, first = first or cursor_line, last = last or cursor_line }
+  end
+
+  local is_selection = first ~= nil
+  first, last = first or cursor_line, last or cursor_line
+  local side = side_of_current_window(view)
+  local touched, offset = {}, 0 -- offset: how far the lines after the last change above are moved
+  for _, change in ipairs(changes_of(view)) do
+    local part = change[side]
+    if part.count > 0 or side == "after" then
+      if first_line(part) <= last and last_line(part) >= first then table.insert(touched, change) end
+    end
+    if part.first + part.count <= first and part.first < first then
+      offset = offset + change.after.count - change.before.count
+    end
+  end
+
+  if #touched == 0 or (is_selection and side == "after") then
+    if side == "before" then
+      first, last = first + offset, last + offset
+    end
+    return { path = view.path, first = math.max(first, 1), last = math.max(last, 1) }
+  end
+
+  local reference = { path = view.path }
+  local first_change, last_change = touched[1], touched[#touched]
+  reference.first, reference.last = first_line(first_change.after), last_line(last_change.after)
+  if is_selection then -- on the BEFORE side, with unchanged lines around the change
+    reference.first = math.max(reference.first - math.max(first_line(first_change.before) - first, 0), 1)
+    reference.last = reference.last + math.max(last - last_line(last_change.before), 0)
+    reference.removed = vim.api.nvim_buf_get_lines(view.before_buffer, first - 1, last, false)
+  elseif side == "before" or first_change.after.count == 0 then
+    reference.removed = text_of(view.before_buffer, first_change.before)
+  end
+  return reference
+end
+
 -- After a change is gone: goes to the next one, or from the end back to the first
 local function go_to_remaining_change(view)
   local side = side_of_current_window(view)
@@ -122,6 +173,19 @@ local function answer_change(accept)
   if view.may_change and not view.may_change() then return end
   local change, change_count = change_under_cursor(view)
   if not change then return end
+
+  if view.answer then
+    local answered = view.answer(change, accept, change_count == 1)
+    if answered == "file" then
+      view.finish()
+    elseif answered then
+      vim.bo[view.before_buffer].modifiable = true
+      replace_lines(view.before_buffer, change.before, text_of(view.after_buffer, change.after))
+      vim.bo[view.before_buffer].modifiable = false
+      go_to_remaining_change(view)
+    end
+    return
+  end
 
   local function before_answer()
     if view.before_answer then view.before_answer(accept, first_line(change.after)) end

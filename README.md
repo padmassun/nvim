@@ -17,6 +17,7 @@ use the [Windows tools](#windows-tools) section instead.
 | Nerd Font | Icons | Yes |
 | xsel | Sharing the clipboard with the system | Yes (not on Windows) |
 | lazygit | Git window (`<Leader>gg`) | Optional |
+| tmux 3.3 or newer | Several projects side by side, one Claude for all of them (not on Windows) | Optional |
 | Claude Code | AI assistant (`<C-g>`, `<Leader>a`) | Optional |
 
 The language servers and formatters themselves are installed by Mason inside Neovim.
@@ -158,7 +159,8 @@ backup before a change, and adds:
   `~/.cache/claude-changes`. The review list (`<Leader>al`) needs it, and also works in folders without git.
 - The hook `record_shell_changes.py`: finds files that Claude changes through shell commands. It keeps a copy
   of the project folder in `~/.cache/claude-snapshots`, without files over 2 MB, logs, `.git`, `node_modules`
-  and Python environments. It does nothing in folders with more than 50,000 files or 1 GB.
+  and Python environments. It does nothing in folders with more than 50,000 files or 1 GB. In a folder with
+  several Git repositories, that limit counts for each of them, and files that Git ignores are left out.
 - The status line `statusline.py`: model, context and usage limits, in Claude and in Neovim's status line.
 - If not set yet: the dark theme, no spinner tips, and the `acceptEdits` permission mode, in which Claude edits
   files without asking, in every project. Change `DEFAULTS` in `setup_claude.py` if you do not want this.
@@ -176,7 +178,18 @@ To also list shell command changes in folders outside the one Claude was started
 ~/.config/nvim
 ```
 
-When Claude starts in a folder that is not on this list, `check_folder.py` shows a warning with the command that
+To leave out folders with logs or other data, put them in `~/.claude/review-skip-folders`, one per line. A name
+counts for every folder with that name, and a full path only for that one:
+
+```
+logs
+~/projects/shop/var
+```
+
+This is only about changes by shell commands and the Git changes of `<Leader>ag`. A file that Claude edits with its
+own tools is always listed.
+
+When Claude starts in a folder that is not on the first list, `check_folder.py` shows a warning with the command that
 adds it. Run the setup script again to install this on a computer that was set up earlier.
 
 Both hooks delete copies that were not used for 14 days.
@@ -185,14 +198,83 @@ Both hooks delete copies that were not used for 14 days.
 
 This repository is public. Keep tokens, MCP servers, work hooks and folder names out of it: they belong in
 `~/.claude/settings.json` and `~/.claude.json` on each computer, and the setup script never copies them here.
-For example, to leave out more folders from the review, such as where running services write their data, add
-this to `~/.claude/settings.json`: `"env": { "CLAUDE_REVIEW_SKIP_FOLDERS": "data:logs" }`.
+The two lists above are also only on your computer.
+
+### tmux
+
+For Linux and WSL (`sudo apt install tmux`). Keep your own `~/.tmux.conf`, and make this its first line, so that
+your settings win where they differ:
+
+```
+source-file -q ~/.config/nvim/terminal/tmux.conf
+```
+
+Load it in a running tmux with `tmux source-file ~/.tmux.conf`. If a script starts tmux with `-f`, put the line in
+that file. On WSL, use Windows Terminal: it puts what you copy in tmux on the Windows clipboard.
 
 ### Nerd Font
 
 Download a font from https://www.nerdfonts.com/font-downloads (for example UbuntuMono or CaskaydiaCove),
 install it, and select it in the terminal. On WSL, install it in Windows. In Windows Terminal, select it
 under Settings > Profiles > Defaults > Appearance.
+
+## Working on several projects
+
+Start Neovim in the project, in its own tmux window (`Ctrl+B c`, then `cd` and `nvim`). It opens with the splits that
+the project had last time. Only keep the projects open that you work on, because each Neovim runs its own language
+servers.
+
+A possible layout is one tmux session with your services and one with a window for each project. The main Claude
+gets a session of its own, `claude-main`, the first time you press `Ctrl+G`. It starts in the folder that holds the
+projects, or in the project itself when there are no others beside it, and goes on when you close Neovim.
+
+| Key | In tmux |
+|---|---|
+| `Ctrl+B c`, `Ctrl+B n` / `p`, `Ctrl+B 1` | New window, next / previous one, window 1 |
+| `Ctrl+B %`, `Ctrl+B "`, `Ctrl+B` arrow | Split to the right, split below, go to another pane |
+| `Ctrl+B z` | Make this pane large, and small again |
+| `Ctrl+B s`, `Ctrl+B d` | Choose a session, leave tmux running and go out |
+| `Ctrl+B [`, then `v` and `y` | Scroll, select and copy |
+| `Ctrl+B Ctrl+B` | Sends `Ctrl+B` to Neovim (run the Python file) |
+
+| Key | Claude in Neovim |
+|---|---|
+| `Ctrl+G` | Show or hide the main Claude. Without tmux: the Claude of this Neovim |
+| `<Leader>aG` | A Claude for only this project |
+| `<Leader>as` | Add the change under the cursor, the line or the selection to its prompt. You write the question and send it |
+| `<Leader>al` | Review what Claude changed in this project. With several sessions you choose one, or all merged |
+| `<Leader>ag` | Also review Git changes that Claude did not make |
+
+The main Claude does not see your selection by itself. Its edits are reviewed afterwards with `<Leader>al`.
+
+### Git changes in the review
+
+The label at the top right shows whether they are included. While it says `GIT: INCLUDED`, the review lists all
+unstaged and new files of the repository, and the answers have another meaning:
+
+| | `GIT: OFF` | `GIT: INCLUDED` |
+|---|---|---|
+| Accept (`a`) | Keeps the change | Stages the change |
+| Reject (`d`) | Puts the original text back in the file | Leaves it unstaged. The file does not change |
+| Undo (`u`) | Takes back the last answer | Takes back the last answer, also in what is staged |
+
+What you rejected is listed again when you open the review the next time. Nothing is committed.
+
+### From VS Code
+
+| VS Code | Here |
+|---|---|
+| `Ctrl+P` | `<Leader>ff` |
+| `Ctrl+Shift+F` | `<Leader>fw` |
+| `Ctrl+Shift+P` | `<Leader>fk` searches the keys. `Space` and waiting shows them |
+| `Ctrl+B` (side bar) | `<Leader>e`, and `<Leader>o` to go there and back |
+| `F12`, `Shift+F12` | `gd`, `<Leader>lR` |
+| `F2`, `Ctrl+.` | `<Leader>lr`, `<Leader>la` |
+| `Ctrl+/` | `<Leader>/` |
+| `Ctrl+Tab`, `Ctrl+W` | `Alt+.` and `Alt+,`, `<Leader>c` |
+| `Ctrl+\` | `\|` to the right, `\` below, then `Ctrl+h/j/k/l` to move |
+| `` Ctrl+` `` | `<Leader>tt` |
+| Source Control | `<Leader>gg`, or `<Leader>ag` and `<Leader>al` |
 
 ## Install this config
 

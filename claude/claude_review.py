@@ -121,8 +121,14 @@ def state_of(path, record_file):
     return None if original is None else State(original, current, mode)
 
 
-def save_state(path, record_file, before, after):
-    """Writes the file and its record."""
+def recorded_time(record_file):
+    """When the record was made. Neovim sorts the records of several sessions by it."""
+    return os.stat(record_file).st_mtime if os.path.exists(record_file) else None
+
+
+def save_state(path, record_file, before, after, recorded=None):
+    """Writes the file and its record. recorded: the time of a record that comes back."""
+    recorded = recorded_time(record_file) or recorded
     if after.current != before.current:
         if after.current is None:
             os.remove(path)
@@ -136,6 +142,8 @@ def save_state(path, record_file, before, after):
     if after.original is not None:
         write_private_file(original_file_of(record_file), after.original)
     write_json(record_file, {"path": path, "existed": after.original is not None})
+    if recorded:
+        os.utime(record_file, (recorded, recorded))
 
 
 # ---------------------------------------------------------------- sessions and open files
@@ -269,7 +277,7 @@ def content_hash(content):
     return None if content is None else hashlib.sha256(content).hexdigest()
 
 
-def save_answer(file, after, accept, line, whole_file, group):
+def save_answer(file, after, accept, line, whole_file, group, recorded):
     history_folder = os.path.join(file.records_folder, "history")
     os.makedirs(os.path.join(history_folder, "content"), mode=0o700, exist_ok=True)
 
@@ -292,7 +300,7 @@ def save_answer(file, after, accept, line, whole_file, group):
         "whole_file": whole_file,
         "line": line,
         "group": group or answer_id,
-        "before": saved(file.state),
+        "before": {**saved(file.state), "recorded": recorded},
         "after": saved(after),
     }
     write_json(os.path.join(history_folder, answer_id + ".json"), entry)
@@ -303,9 +311,10 @@ def answer(file, accept, change=None, group=None):
     if state_of(file.path, file.record_file) != file.state:
         raise ReviewError(f"{show_path(file.path)}: the file changed in the meantime, try again")
     after = answer_one_change(file.state, change, accept) if change else answer_whole_file(file.state, accept)
+    recorded = recorded_time(file.record_file)
     save_state(file.path, file.record_file, file.state, after)
     line = change.current_start + 1 if change else 1
-    save_answer(file, after, accept, line, change is None, group)
+    save_answer(file, after, accept, line, change is None, group, recorded)
     file.state = after
     return after
 
@@ -366,7 +375,7 @@ def undo(entry):
         take_back(now.current, after.current, before.current, entry["path"]),
         before.mode,
     )
-    save_state(entry["path"], entry["record_file"], now, result)
+    save_state(entry["path"], entry["record_file"], now, result, entry["before"].get("recorded"))
 
     saved = read_json(entry["file"])
     saved["undone"] = int(time.time())

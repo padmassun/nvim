@@ -21,12 +21,20 @@ makes in them while a command runs are recorded too.
 In a listed folder, only files that matter for a review are compared: in a Git repository, not the ignored ones,
 and everywhere no build output, caches, backups or binary files.
 
+A folder of projects, which holds Git repositories but is not in one itself, is compared in parts: every
+repository by the rules of a listed folder, and the other folders and files like a project folder. The size limits
+count for each part, so that one large part does not stop the others.
+
+~/.claude/review-skip-folders names folders that are never compared, for example with logs, one per line: a name
+("logs") for every folder with that name, or a full path ("~/projects/app/var") for only that one.
+
 Not covered: files outside the project folder and the listed folders, SKIPPED_FOLDERS, Python environments, log files,
 files over LARGEST_FILE_BYTES, and changes that a background command makes after it was started.
 
 It never blocks a command: on any problem it prints the reason to stderr and lets Claude continue.
 """
 import contextlib
+import functools
 import hashlib
 import json
 import os
@@ -74,14 +82,64 @@ def is_junction(entry):
     return entry.stat(follow_symlinks=False).st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
 
 
-def git_files(folder, which=("--cached", "--others")):
-    """The files that Git does not ignore, or None when the folder is not in a Git repository."""
-    command = ["git", "-C", folder, "ls-files", "-z", *which, "--exclude-standard"]
+def read_list(name):
+    """The lines of a list in the folder of Claude Code. "#" starts a comment."""
+    folder = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
     try:
-        result = subprocess.run(command, capture_output=True, check=True, timeout=30)
+        with open(os.path.join(folder, name), encoding="utf-8") as file:
+            lines = [line.strip() for line in file]
+    except OSError:
+        return []
+    return [line for line in lines if line and not line.startswith("#")]
+
+
+@functools.cache
+def skip_list():
+    """The names and the full paths in ~/.claude/review-skip-folders."""
+    names, paths = set(), set()
+    for line in read_list("review-skip-folders"):
+        path = os.path.expanduser(line)
+        if os.path.isabs(path):
+            paths.add(os.path.normcase(os.path.realpath(path)))
+        else:
+            names.add(line.rstrip("/\\"))
+    return names, paths
+
+
+def is_skipped(folder):
+    names, paths = skip_list()
+    name = os.path.basename(folder)
+    return name in SKIPPED_FOLDERS or name in names or os.path.normcase(folder) in paths
+
+
+def run_git(folder, *arguments):
+    """The output, or None when it failed."""
+    try:
+        result = subprocess.run(["git", "-C", folder, *arguments], capture_output=True, check=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         return None
-    names = [os.fsdecode(name) for name in result.stdout.split(b"\0") if name]
+    return result.stdout
+
+
+def skip_options(folder):
+    """The skip list as options for "git ls-files", so that Git does not go into those folders at all."""
+    names, paths = skip_list()
+    options = [f"--exclude={name}/" for name in names]
+    inside = [os.path.relpath(path, os.path.normcase(folder)).replace(os.sep, "/") for path in paths]
+    inside = [path for path in inside if path != "." and path.split("/")[0] != ".."]
+    if inside:
+        # A pattern with "/" in front starts at the top of the repository, which can be above the folder
+        prefix = os.fsdecode(run_git(folder, "rev-parse", "--show-prefix") or b"").rstrip("\n")
+        options += [f"--exclude=/{prefix}{path}/" for path in inside]
+    return options
+
+
+def git_files(folder, which=("--cached", "--others")):
+    """The files that Git does not ignore, or None when the folder is not in a Git repository."""
+    output = run_git(folder, "ls-files", "-z", *which, "--exclude-standard", *skip_options(folder))
+    if output is None:
+        return None
+    names = [os.fsdecode(name) for name in output.split(b"\0") if name]
     # A name that ends in "/" is a folder
     return [os.path.join(folder, os.path.normpath(name)) + (os.sep if name.endswith("/") else "") for name in names]
 
@@ -98,9 +156,13 @@ def scan_listed(folder):
         paths = [os.fsdecode(path) for path in scan(folder)]
     files = {}
     total_bytes = 0
+    # Git still lists the files in a skipped folder that were committed
+    names, skipped_paths = skip_list()
+    names = SKIPPED_FOLDERS | CLUTTER_FOLDERS | names
+    skipped_paths = tuple(os.path.join(path, "") for path in skipped_paths)
     for path in paths:
         parts = os.path.relpath(path, folder).split(os.sep)
-        if (SKIPPED_FOLDERS | CLUTTER_FOLDERS).intersection(parts[:-1]):
+        if names.intersection(parts[:-1]) or os.path.normcase(path).startswith(skipped_paths):
             continue
         if path.endswith(SKIPPED_ENDINGS + CLUTTER_ENDINGS):
             continue
@@ -118,7 +180,7 @@ def scan_listed(folder):
     return files
 
 
-def scan(project_folder):
+def scan(project_folder, only_top=False):
     """Returns {path: (size, modified time, changed time)} of all files to watch."""
     files = {}
     total_bytes = 0
@@ -133,7 +195,7 @@ def scan(project_folder):
         for entry in entries:
             try:
                 if entry.is_dir(follow_symlinks=False):
-                    if entry.name not in SKIPPED_FOLDERS and not is_junction(entry):
+                    if not only_top and not is_skipped(entry.path) and not is_junction(entry):
                         folders.append(entry.path)
                     continue
                 if not entry.is_file(follow_symlinks=False) or entry.name.endswith(SKIPPED_ENDINGS):
@@ -147,6 +209,55 @@ def scan(project_folder):
             if len(files) > MOST_FILES or total_bytes > MOST_BYTES:
                 raise FolderTooLarge
     return files
+
+
+def is_repository(folder):
+    return os.path.exists(os.path.join(folder, ".git"))
+
+
+def folders_in(folder):
+    """The folders directly in a folder, without the skipped ones."""
+    try:
+        with os.scandir(folder) as entries:
+            return sorted(
+                entry.path
+                for entry in entries
+                if entry.is_dir(follow_symlinks=False) and not is_skipped(entry.path) and not is_junction(entry)
+            )
+    except OSError:
+        return []
+
+
+def is_folder_of_projects(folder):
+    home = os.path.realpath(os.path.expanduser("~"))
+    if os.path.relpath(home, folder).split(os.sep)[0] != os.pardir:
+        return False  # the home folder, or one above it
+    above = folder
+    while not is_repository(above):
+        if os.path.dirname(above) == above:
+            return any(is_repository(inside) for inside in folders_in(folder))
+        above = os.path.dirname(above)
+    return False
+
+
+def scan_projects(folder):
+    """Like scan, for a folder of projects. Returns the files, the repositories and the parts that are too large."""
+    files, repositories, too_large = scan(folder, only_top=True), [], []
+    for part in folders_in(folder):
+        try:
+            if is_repository(part):
+                repositories.append(part)
+                files.update(scan_listed(part))
+            elif is_folder_of_projects(part):
+                part_files, part_repositories, part_too_large = scan_projects(part)
+                files.update(part_files)
+                repositories += part_repositories
+                too_large += part_too_large
+            else:
+                files.update(scan(part))
+        except FolderTooLarge:
+            too_large.append(part)
+    return files, repositories, too_large
 
 
 def read_content(path, size):
@@ -189,32 +300,48 @@ def open_snapshot(path):
     return database
 
 
-def differences(database, project_folder, is_listed):
-    """Returns the current files, and the paths that are not the same as in the snapshot."""
-    current = scan_listed(project_folder) if is_listed else scan(project_folder)
+def scan_folder(folder, kind):
+    """Returns the files, and a function that finds the paths whose files are not new when they show up later."""
+    if kind == "project":
+        return scan(folder), list
+    if kind == "listed":
+        return scan_listed(folder), lambda: ignored_paths(folder)
+    files, repositories, too_large = scan_projects(folder)
+    if too_large:
+        warnings[folder] = "Too large to list changes by shell commands: " + ", ".join(too_large[:5])
+
+    def not_new():
+        ignored = [path for repository in repositories for path in ignored_paths(repository)]
+        return ignored + [os.path.join(part, "") for part in too_large]
+
+    return files, not_new
+
+
+def differences(database, current):
+    """Returns the known files, and the paths that are not the same as in the snapshot."""
     known = {row[0]: row[1:] for row in database.execute("SELECT path, size, modified, changed FROM files")}
     changed = [path for path, status in current.items() if known.get(path) != status]
     deleted = [path for path in known if path not in current]
-    return current, known, changed, deleted
+    return known, changed, deleted
 
 
 def save_file(database, path, status, content):
     database.execute("INSERT OR REPLACE INTO files VALUES (?, ?, ?, ?, ?)", (path, *status, content))
 
 
-def before_command(database, call, project_folder, is_listed):
+def before_command(database, call, project_folder, kind):
     now = time.time()
     database.execute("DELETE FROM commands WHERE started < ?", (now - COMMAND_EXPIRES_SECONDS,))
     # While another command runs, its changes must stay visible as differences from the snapshot
     if not database.execute("SELECT 1 FROM commands").fetchone():
-        current, _, changed, deleted = differences(database, project_folder, is_listed)
+        current, find_not_new = scan_folder(project_folder, kind)
+        _, changed, deleted = differences(database, current)
         for path in changed:
             save_file(database, path, current[path], read_content(path, current[path][0]))
         database.executemany("DELETE FROM files WHERE path = ?", [(path,) for path in deleted])
-        if is_listed:
-            database.execute("DELETE FROM ignored")
-            rows = [(os.fsencode(path),) for path in ignored_paths(project_folder)]
-            database.executemany("INSERT OR IGNORE INTO ignored VALUES (?)", rows)
+        database.execute("DELETE FROM ignored")
+        rows = [(os.fsencode(path),) for path in find_not_new()]
+        database.executemany("INSERT OR IGNORE INTO ignored VALUES (?)", rows)
     database.execute(
         "INSERT OR REPLACE INTO commands VALUES (?, ?, ?)", (call.get("tool_use_id"), call.get("session_id"), now)
     )
@@ -258,17 +385,18 @@ def reviewed_contents(started):
     return contents
 
 
-def after_command(database, call, project_folder, is_listed):
+def after_command(database, call, project_folder, kind):
     command = (call.get("tool_use_id"),)
     started = database.execute("SELECT started FROM commands WHERE id = ?", command).fetchone()
     if not started:
         return  # there is no snapshot from before this command
     database.execute("DELETE FROM commands WHERE id = ?", command)
 
-    current, known, changed, deleted = differences(database, project_folder, is_listed)
+    current, _ = scan_folder(project_folder, kind)
+    known, changed, deleted = differences(database, current)
     reviewed = reviewed_contents(started[0]) if changed or deleted else set()
     not_saved = []
-    ignored = {row[0] for row in database.execute("SELECT path FROM ignored")} if is_listed else set()
+    ignored = {row[0] for row in database.execute("SELECT path FROM ignored")}
     ignored_folders = tuple(path for path in ignored if path.endswith(os.fsencode(os.sep)))
     for path in changed + deleted:
         original = None
@@ -285,7 +413,7 @@ def after_command(database, call, project_folder, is_listed):
         # A file that is no longer ignored was not created by the command. Rejecting it would delete it.
         if path not in known and (path in ignored or path.startswith(ignored_folders)):
             continue
-        if is_listed and path not in known and max(current[path][1:]) / 1e9 < started[0] - 2:
+        if kind != "project" and path not in known and max(current[path][1:]) / 1e9 < started[0] - 2:
             continue
         if b"\0" in (content or b"") or (content is None and b"\0" in (original or b"")):
             continue  # a binary file cannot be reviewed
@@ -300,19 +428,26 @@ def after_command(database, call, project_folder, is_listed):
         show_message(f"Too large for the review list, but changed by a shell command: {', '.join(not_saved[:5])}")
 
 
+messages = []  # Claude Code reads one JSON text, so they are shown together at the end
+
+
 def show_message(text):
-    print(json.dumps({"systemMessage": text}))
+    messages.append(text)
+
+
+warnings = {}  # by folder, shown once in a session
+
+
+def show_warning(database, call, folder):
+    text, session = warnings.pop(folder, None), (call.get("session_id"),)
+    if text and not database.execute("SELECT 1 FROM warned WHERE session = ?", session).fetchone():
+        database.execute("INSERT INTO warned VALUES (?)", session)
+        show_message(text)
 
 
 def listed_folders():
     """The folders of ~/.claude/review-folders that exist."""
-    claude_folder = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
-    try:
-        with open(os.path.join(claude_folder, "review-folders"), encoding="utf-8") as file:
-            lines = [line.strip() for line in file]
-    except OSError:
-        return []
-    folders = [os.path.realpath(os.path.expanduser(line)) for line in lines if line and not line.startswith("#")]
+    folders = [os.path.realpath(os.path.expanduser(line)) for line in read_list("review-folders")]
     return [folder for folder in folders if os.path.isdir(folder)]
 
 
@@ -327,7 +462,8 @@ def folders_to_compare(project_folder):
     return folders
 
 
-def handle(call, folder, is_listed):
+def handle(call, folder, kind):
+    """kind: "project", "listed" or "projects" for a folder of projects"""
     event = call.get("hook_event_name")
     path = snapshot_path(folder)
     if event != "PreToolUse" and not os.path.exists(path):
@@ -336,16 +472,14 @@ def handle(call, folder, is_listed):
         with contextlib.closing(open_snapshot(path)) as database:
             try:
                 if event == "PreToolUse":
-                    before_command(database, call, folder, is_listed)
+                    before_command(database, call, folder, kind)
                 elif event == "UserPromptSubmit":
                     database.execute("DELETE FROM commands WHERE session = ?", (call.get("session_id"),))
                 else:
-                    after_command(database, call, folder, is_listed)
+                    after_command(database, call, folder, kind)
             except FolderTooLarge:
-                session = (call.get("session_id"),)
-                if not database.execute("SELECT 1 FROM warned WHERE session = ?", session).fetchone():
-                    database.execute("INSERT INTO warned VALUES (?)", session)
-                    show_message(f"{folder} is too large to list changes by shell commands in the review list.")
+                warnings[folder] = f"{folder} is too large to list changes by shell commands in the review list."
+            show_warning(database, call, folder)
             database.execute("COMMIT")
     except sqlite3.OperationalError:
         raise  # for example locked by another session: the snapshot itself is fine
@@ -359,9 +493,12 @@ def main():
     listed = listed_folders()
     for folder in folders_to_compare(record_original.project_folder_of(call)):
         try:
-            handle(call, folder, folder in listed)
+            kind = "projects" if is_folder_of_projects(folder) else "listed" if folder in listed else "project"
+            handle(call, folder, kind)
         except Exception as error:  # one folder must not stop the others
             print(f"record_shell_changes.py: {folder}: {error}", file=sys.stderr)
+    if messages:
+        print(json.dumps({"systemMessage": "\n".join(messages)}))
 
 
 if __name__ == "__main__":

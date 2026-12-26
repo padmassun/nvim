@@ -58,11 +58,21 @@ end
 
 local function original_file_of(record_file) return (record_file:gsub("%.json$", ".orig")) end
 
+-- When a record was made. This tells which session changed a file first.
+function M.time_of(record_file)
+  local status = vim.uv.fs_stat(record_file)
+  return status and status.mtime.sec + status.mtime.nsec / 1e9
+end
+
 -- original and current are nil when the file did not exist or does not exist. Returns nil when the
 -- copy of the original is missing.
 function M.state_of(path, record_file)
   local status = vim.uv.fs_stat(path)
-  local state = { current = M.read_file(path), mode = status and status.mode % 4096 }
+  local state = {
+    current = M.read_file(path),
+    mode = status and status.mode % 4096,
+    recorded = M.time_of(record_file),
+  }
   local record = M.read_json(record_file)
   if not record then
     state.original = state.current
@@ -84,7 +94,8 @@ end
 local function load_state(entry, name)
   local function load(hash) return hash and M.read_file(vim.fs.dirname(entry.file) .. "/content/" .. hash) end
   local saved = entry[name]
-  local state = { original = load(saved.original), current = load(saved.current), mode = saved.mode }
+  local state = { original = load(saved.original), current = load(saved.current) }
+  state.mode, state.recorded = saved.mode, saved.recorded
   local is_complete = (state.original ~= nil) == (saved.original ~= nil)
     and (state.current ~= nil) == (saved.current ~= nil)
   return is_complete and state or nil
@@ -131,6 +142,7 @@ function M.save(answer)
         original = save_content(folder, state.original),
         current = save_content(folder, state.current),
         mode = state.mode,
+        recorded = state.recorded,
       }
     end
     local id = new_id()
@@ -219,6 +231,7 @@ function M.undo(entry)
     end
     local ok, reason = write_json(entry.record_file, { path = entry.path, existed = original ~= nil })
     if not ok then return false, reason end
+    if before.recorded then vim.uv.fs_utime(entry.record_file, before.recorded, before.recorded) end
   end
 
   entry.undone = os.time()

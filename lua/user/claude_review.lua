@@ -6,10 +6,16 @@
 -- these answers and can undo them.
 --
 -- claude/record_shell_changes.py does the same for files that Claude changes through shell commands.
+--
+-- What one review lists is called a session here, and is one of:
+--   { records_folder, only_files_in }   one session of Claude, or only its files in a folder
+--   { members = { ... } }               several of those together, with one entry for each file
+--   { git = repository }                the unstaged changes of a repository (claude_git.lua)
 
 local M = {}
 
 local cache_folder = (vim.env.XDG_CACHE_HOME or vim.uv.os_homedir() .. "/.cache") .. "/claude-changes"
+local claude_git = require "user.claude_git"
 local diff_view = require "user.claude_diff_view"
 local history = require "user.claude_history"
 local sidebar = require "user.claude_sidebar"
@@ -27,16 +33,19 @@ local function set_title(window, title)
   vim.wo[window].winbar = title
 end
 
-local function set_diff_titles(before_window, after_window, path, after_text)
+-- "%<" is where a title is cut off when it is too long, so that the label always fits.
+local function set_diff_titles(before_window, after_window, path, after_text, label)
   local name = vim.fn.fnamemodify(path, ":t"):gsub("%%", "%%%%")
   set_title(before_window, "%#DiagnosticError#%= BEFORE: " .. name .. " %=%*")
-  set_title(after_window, "%#DiagnosticOk#%= AFTER: " .. name .. "  (" .. after_text .. ") %=%*")
+  local after_title = "%#DiagnosticOk#%=%< AFTER: " .. name .. "  (" .. after_text .. ") %=%*"
+  set_title(after_window, after_title .. (label or claude_git.label(false)))
 end
 
 -- Title of the single window of the line by line mode
-local function set_inline_title(window, path, text)
+local function set_inline_title(window, path, text, label)
   local name = vim.fn.fnamemodify(path, ":t"):gsub("%%", "%%%%")
-  set_title(window, "%#DiagnosticError#%=BEFORE%* / %#DiagnosticOk#AFTER: " .. name .. "  (" .. text .. ")%=")
+  local title = "%#DiagnosticError#%=%<BEFORE%* / %#DiagnosticOk#AFTER: " .. name .. "  (" .. text .. ")%=%*"
+  set_title(window, title .. (label or claude_git.label(false)))
 end
 
 -- AstroNvim puts its own title bar back whenever a file finishes loading
@@ -49,10 +58,9 @@ end
 
 local read_file, read_json = history.read_file, history.read_json
 
--- The files of a session that differ from their original
--- session: { records_folder, only_files_in }, where only_files_in is optional
-local function changed_files(session)
-  local changes = {}
+-- The files that one session of Claude recorded
+local function recorded_files(session)
+  local records = {}
   for _, record_file in ipairs(history.json_files(session.records_folder)) do
     local record = read_json(record_file)
     local is_wanted = record
@@ -61,19 +69,48 @@ local function changed_files(session)
     if is_wanted then
       local original_file = record_file:gsub("%.json$", ".orig")
       local original = record.existed and read_file(original_file) or nil
-      local current = read_file(record.path)
       -- Without its copy, an existing file would look new, and restoring it would delete it
       local copy_is_missing = record.existed and original == nil
-      if original ~= current and not copy_is_missing then
-        table.insert(changes, {
+      if not copy_is_missing then
+        table.insert(records, {
           path = record.path,
           original = original,
-          current = current,
-          status = original == nil and "new" or current == nil and "deleted" or "changed",
           record_file = record_file,
           original_file = original_file,
         })
       end
+    end
+  end
+  return records
+end
+
+-- The files of a session that differ from their original
+local function changed_files(session)
+  if session.git then return claude_git.changes(session.git) end
+
+  local records_of = {} -- by path
+  for _, member in ipairs(session.members or { session }) do
+    for _, record in ipairs(recorded_files(member)) do
+      records_of[record.path] = records_of[record.path] or {}
+      table.insert(records_of[record.path], record)
+    end
+  end
+
+  local changes = {}
+  for path, records in pairs(records_of) do
+    if #records > 1 then
+      -- The first session has the original from before all of them
+      for _, record in ipairs(records) do
+        record.time = history.time_of(record.record_file) or 0
+      end
+      table.sort(records, function(first, second) return first.time < second.time end)
+    end
+    local change = records[1]
+    change.current = read_file(path)
+    if change.original ~= change.current then
+      change.status = change.original == nil and "new" or change.current == nil and "deleted" or "changed"
+      change.later_records = vim.list_slice(records, 2)
+      table.insert(changes, change)
     end
   end
   table.sort(changes, function(first, second) return first.path < second.path end)
@@ -130,13 +167,52 @@ local function sessions_with_changes(folder)
   return sessions
 end
 
+-- An answer in a merged review is for all sessions, so only the first record stays in use
+local function forget_later_records(change)
+  for _, record in ipairs(change.later_records or {}) do
+    os.remove(record.record_file)
+    os.remove(record.original_file)
+  end
+  change.later_records = {}
+end
+
 local function forget(change)
   os.remove(change.record_file)
   os.remove(change.original_file)
+  forget_later_records(change)
 end
 
--- Accepts a whole file. Files with the same group are undone together.
+-- Staging a whole file also accepts what Claude recorded of it. Not in the history, because the undo of
+-- the staging puts the records back.
+function claude_git.accept_records(path)
+  local removed = {}
+  for name in vim.fs.dir(cache_folder) do
+    for _, record in ipairs(recorded_files { records_folder = cache_folder .. "/" .. name }) do
+      if record.path == path then
+        local time = history.time_of(record.record_file)
+        for _, file in ipairs { record.original_file, record.record_file } do -- the record last, for the undo
+          table.insert(removed, { file = file, content = read_file(file), time = time })
+          os.remove(file)
+        end
+      end
+    end
+  end
+  return function()
+    for _, saved in ipairs(removed) do
+      local file = saved.content and io.open(saved.file, "wb")
+      if file then
+        file:write(saved.content)
+        file:close()
+        vim.uv.fs_utime(saved.file, saved.time, saved.time)
+      end
+    end
+  end
+end
+
+-- Accepts a whole file, for Git changes by staging it. Returns true when that worked. Files with the same
+-- group are undone together.
 local function keep(change, group)
+  if change.git then return claude_git.stage_file(change, group) end
   local before = history.state_of(change.path, change.record_file)
   forget(change)
   history.save {
@@ -147,6 +223,7 @@ local function keep(change, group)
     whole_file = true,
     group = group,
   }
+  return true
 end
 
 -- The buffer that shows a file, or nil. (bufnr() would treat the path as a pattern.)
@@ -202,8 +279,10 @@ local function put_original_back(change, group)
   return true
 end
 
--- Returns true when the user confirmed and the original was put back
+-- Rejects a file. Returns true when the user confirmed and the original was put back. Git changes are only
+-- left unstaged, so that does not ask.
 local function restore(change)
+  if change.git then return claude_git.leave_file(change) end
   local name = vim.fn.fnamemodify(change.path, ":~:.")
   local question = change.status == "new" and ("Delete %s? Claude created it."):format(name)
     or ("Restore the original of %s?"):format(name)
@@ -252,6 +331,7 @@ end
 
 -- The number of added and removed lines of a file
 local function line_counts(change)
+  if change.added then return change.added, change.removed end
   local function with_end(text)
     text = (text or ""):gsub("\r\n", "\n")
     return (text == "" or text:sub(-1) == "\n") and text or text .. "\n"
@@ -296,8 +376,7 @@ end
 local function sidebar_actions(session)
   local function accept(change)
     if not change or has_unsaved_diff() then return end
-    keep(change)
-    after_sidebar_answer(session)
+    if keep(change) then after_sidebar_answer(session) end
   end
   local function reject(change)
     if not change or has_unsaved_diff() then return end
@@ -308,7 +387,7 @@ local function sidebar_actions(session)
       function(change)
         if not change then return end
         if change.status == "deleted" then
-          notify "This file no longer exists. Press r to restore it."
+          notify("This file no longer exists. Press " .. (change.git and "a to stage that." or "r to restore it."))
           return
         end
         if has_unsaved_diff() then return end
@@ -349,6 +428,7 @@ function open_diff(change, session, start_at_end)
     notify("This file no longer exists. Press R in the list to restore it.", vim.log.levels.WARN)
     return
   end
+  if change.git then claude_git.load(change) end
   vim.cmd.tabedit(vim.fn.fnameescape(change.path))
   vim.t.claude_review = { path = change.path, session = session }
   local after_window, after_buffer = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
@@ -367,8 +447,11 @@ function open_diff(change, session, start_at_end)
   local deleted_count = #changed_files(session) - #files
   local files_left = ("file %d of %d left"):format(position, #files)
   if deleted_count > 0 then files_left = files_left .. (", and %d deleted"):format(deleted_count) end
-  set_diff_titles(before_window, after_window, change.path, files_left)
+  local label = claude_git.label(session.git ~= nil)
+  set_diff_titles(before_window, after_window, change.path, files_left, label)
   sidebar.open {
+    title = session.git and "Changes" or session.members and "All sessions" or "Claude changes",
+    label = label,
     path = change.path,
     list = function() return sidebar_items(session) end,
     actions = sidebar_actions(session),
@@ -381,11 +464,12 @@ function open_diff(change, session, start_at_end)
   end
 
   local view = {
+    path = change.path,
     before_window = before_window,
     before_buffer = before_buffer,
     after_window = after_window,
     after_buffer = after_buffer,
-    show_inline_title = function(window) set_inline_title(window, change.path, files_left) end,
+    show_inline_title = function(window) set_inline_title(window, change.path, files_left, label) end,
     may_change = function()
       if vim.bo[after_buffer].modified then notify("Save this file first", vim.log.levels.WARN) end
       return not vim.bo[after_buffer].modified
@@ -405,6 +489,7 @@ function open_diff(change, session, start_at_end)
     accepted = function(lines)
       local file = vim.uv.fs_stat(change.original_file) and io.open(change.original_file, "wb")
       if not file then return end
+      forget_later_records(change)
       file:write(table.concat(lines, line_break) .. (original:sub(-1) == "\n" and line_break or ""))
       file:close()
       save_answer()
@@ -418,6 +503,7 @@ function open_diff(change, session, start_at_end)
     end,
     -- Without autocommands, so that format on save does not add other changes
     rejected = function()
+      forget_later_records(change)
       vim.api.nvim_buf_call(after_buffer, function() vim.cmd "silent noautocmd write" end)
       save_answer()
       sidebar.refresh()
@@ -440,6 +526,19 @@ function open_diff(change, session, start_at_end)
       return true
     end,
   }
+  if change.git then
+    view.answer = function(hunk, accept, is_last)
+      -- An empty BEFORE side has nothing to divide the change by
+      if (change.original or "") == "" then
+        local answer_file = accept and keep or restore
+        return answer_file(change) and "file" or nil
+      end
+      if not claude_git.answer_hunk(change, hunk, accept, is_last) then return nil end
+      sidebar.refresh()
+      return "change"
+    end
+    view.finish = function() finish_review_of_file(session, change.path) end
+  end
   diff_view.attach(view)
   vim.api.nvim_create_autocmd("BufWipeout", {
     buffer = before_buffer,
@@ -450,6 +549,9 @@ function open_diff(change, session, start_at_end)
     diff_view.go_to_last_change(view)
   else
     diff_view.go_to_first_change(view)
+  end
+  if change.git and change.original and #claude_git.hunks(change.original, change.current) == 0 then
+    notify "Only the line endings or the permissions differ. <Leader>aa stages the file."
   end
   return view
 end
@@ -462,13 +564,13 @@ end
 -- Returns true when the user confirmed
 function keep_all(session)
   local changes = changed_files(session)
-  local question = ("Keep all changes in %d files?"):format(#changes)
+  local question = (session.git and "Stage all changes in %d files?" or "Keep all changes in %d files?"):format(
+    #changes
+  )
   if #changes == 0 or vim.fn.confirm(question, "&Yes\n&No", 2) ~= 1 then return false end
-  local group = history.new_group()
-  for _, change in ipairs(changes) do
-    keep(change, group)
-  end
-  notify(("Kept the changes in %d files"):format(#changes))
+  local group = session.git and claude_git.new_group() or history.new_group()
+  local kept = vim.tbl_filter(function(change) return keep(change, group) end, changes)
+  notify((session.git and "Staged %d of %d files" or "Kept the changes in %d of %d files"):format(#kept, #changes))
   return true
 end
 
@@ -476,6 +578,14 @@ end
 function restore_all(session)
   local changes = changed_files(session)
   if #changes == 0 then return false end
+  if session.git then
+    local group = claude_git.new_group()
+    for _, change in ipairs(changes) do
+      claude_git.leave_file(change, group)
+    end
+    notify(("Left %d files unstaged"):format(#changes))
+    return true
+  end
   local new_count = #vim.tbl_filter(function(change) return change.status == "new" end, changes)
   local question = ("Restore the originals of %d files, and delete %d files that Claude created?"):format(
     #changes - new_count,
@@ -521,11 +631,15 @@ end
 
 -- Without a session: of all sessions for the current folder
 local function answers_of(session)
-  local sessions = session and { { session = session } } or find_sessions(vim.uv.fs_realpath(vim.fn.getcwd()))
+  local members = session and (session.members or { session })
+  if not members then
+    local found = find_sessions(vim.uv.fs_realpath(vim.fn.getcwd()))
+    members = vim.tbl_map(function(item) return item.session end, found)
+  end
   local folders, wanted_folder = {}, {}
-  for _, found in ipairs(sessions) do
-    table.insert(folders, found.session.records_folder)
-    wanted_folder[found.session.records_folder] = found.session.only_files_in
+  for _, member in ipairs(members) do
+    table.insert(folders, member.records_folder)
+    wanted_folder[member.records_folder] = member.only_files_in
   end
   return vim.tbl_filter(function(entry)
     local wanted = wanted_folder[entry.records_folder]
@@ -536,6 +650,7 @@ end
 -- Undoes the last answer, which is more than one file after "accept all" or "reject all". Returns
 -- what was undone, or nil.
 function undo_last_group(session)
+  if session and session.git then return claude_git.undo() end
   local last_group
   for _, entry in ipairs(answers_of(session)) do
     if last_group and entry.group ~= last_group[1].group then break end
@@ -584,7 +699,7 @@ function show_session(session)
         added = added,
         removed = removed,
         change = change,
-        preview = { text = diff_text(change), ft = "diff" },
+        preview = { text = diff_text(change.git and claude_git.load(change) or change), ft = "diff" },
       }
     end, changed_files(session))
   end
@@ -665,19 +780,66 @@ function close_diff_tab()
   if vim.t.claude_review and #vim.api.nvim_list_tabpages() > 1 then vim.cmd.tabclose() end
 end
 
--- Changes of the newest session that was started in the current folder
+-- The Git changes of the current repository, when they are included
+local function git_session()
+  local repo = claude_git.included and claude_git.current_repo()
+  return repo and { git = repo } or nil
+end
+
+local function describe(found)
+  local folder = vim.fn.fnamemodify(found.folder, ":~")
+  return ("%s  %s  (%d files)"):format(os.date("%d %b %H:%M", found.time), folder, found.file_count)
+end
+
+-- <Leader>al: the changes in the current folder. Asks when more than one session made some.
 function M.show_changes()
   if vim.t.claude_review and vim.bo.modified then
     notify("Save this file first", vim.log.levels.WARN)
     return
   end
   close_diff_tab()
-  local newest = sessions_with_changes(vim.uv.fs_realpath(vim.fn.getcwd()))[1]
-  if not newest then
+  claude_git.reset()
+  local git = git_session()
+  if git then
+    if #changed_files(git) > 0 then
+      show_session(git)
+    else
+      notify "Everything in this repository is staged or committed (Git changes are included)"
+    end
+    return
+  end
+
+  local sessions = sessions_with_changes(vim.uv.fs_realpath(vim.fn.getcwd()))
+  if #sessions == 0 then
     notify "No changes to review from Claude in this folder"
     return
   end
-  show_session(newest.session)
+  if #sessions == 1 then
+    show_session(sessions[1].session)
+    return
+  end
+  local merged = { session = { members = vim.tbl_map(function(found) return found.session end, sessions) } }
+  vim.ui.select(vim.list_extend({ merged }, sessions), {
+    prompt = "Claude sessions with changes",
+    format_item = function(item) return item == merged and "All sessions merged" or describe(item) end,
+  }, function(item)
+    if item then show_session(item.session) end
+  end)
+end
+
+-- <Leader>ag: review all unstaged changes of the repository, or only those that Claude recorded
+function M.toggle_git()
+  if vim.t.claude_review and vim.bo.modified then
+    notify("Save this file first", vim.log.levels.WARN)
+    return
+  end
+  if not claude_git.current_repo() then
+    notify "This folder is not in a Git repository, so there are no Git changes to include"
+    return
+  end
+  claude_git.included = not claude_git.included
+  notify(claude_git.included and "Git changes are included in the review" or "Git changes are off")
+  if vim.t.claude_review then M.show_changes() end
 end
 
 -- The edits that Claude proposed and that wait for an answer, by the plugin's name for the diff
@@ -728,6 +890,8 @@ end
 
 local function newest_session()
   if vim.t.claude_review then return vim.t.claude_review.session end
+  local git = git_session()
+  if git then return git end
   local newest = sessions_with_changes(vim.uv.fs_realpath(vim.fn.getcwd()))[1]
   return newest and newest.session
 end
@@ -746,8 +910,12 @@ local function answer_current(accept)
   for _, change in ipairs(session and changed_files(session) or {}) do
     if change.path == path then
       if accept then
-        keep(change)
-        notify("Kept " .. vim.fn.fnamemodify(path, ":~:."))
+        if vim.bo.modified and change.git then
+          notify("Save this file first", vim.log.levels.WARN)
+          return
+        end
+        if not keep(change) then return end
+        notify((change.git and "Staged " or "Kept ") .. vim.fn.fnamemodify(path, ":~:."))
       elseif not restore(change) then
         return
       end
@@ -755,7 +923,7 @@ local function answer_current(accept)
       return
     end
   end
-  notify "Claude has no open changes in this file"
+  notify(session and session.git and "Nothing is unstaged in this file" or "Claude has no open changes in this file")
 end
 
 -- Every proposed edit, or without any, every file of the review list
@@ -792,6 +960,7 @@ local function attach_proposal(tab_name, path)
 
   local view
   view = {
+    path = path,
     before_window = proposal.target_window,
     before_buffer = file_buffer,
     file_buffer = file_buffer,
@@ -896,7 +1065,7 @@ function M.undo(session)
     notify("Save this file first", vim.log.levels.WARN)
     return
   end
-  session = session or review and review.session
+  session = session or review and review.session or git_session()
   local undone = undo_last_group(session)
   if undone then show_undone(undone, session) end
 end
@@ -978,10 +1147,7 @@ function M.choose_session()
   end
   vim.ui.select(sessions, {
     prompt = "Claude sessions with changes",
-    format_item = function(session)
-      local folder = vim.fn.fnamemodify(session.folder, ":~")
-      return ("%s  %s  (%d files)"):format(os.date("%d %b %H:%M", session.time), folder, session.file_count)
-    end,
+    format_item = describe,
   }, function(session)
     if session then show_session(session.session) end
   end)

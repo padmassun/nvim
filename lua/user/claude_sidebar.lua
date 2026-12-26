@@ -59,6 +59,8 @@ function M.focus()
 end
 
 -- options:
+--   title     what is listed
+--   label     for the right end of the title bar, in its format
 --   path      the file of the diff in this tab page
 --   list()    the items: { path, name, status, added, removed, change }
 --   actions   by key: { function(change or nil), description }
@@ -78,7 +80,7 @@ function M.open(options)
     wrap = false,
     cursorline = true,
     winfixwidth = true,
-    winbar = "%= Claude changes  (? for keys) %=",
+    winbar = "%< " .. options.title .. " (? keys)%=" .. options.label,
   }
   for name, value in pairs(window_options) do
     vim.api.nvim_set_option_value(name, value, { win = window, scope = "local" })
