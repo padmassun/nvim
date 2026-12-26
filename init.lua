@@ -7,12 +7,16 @@ if vim.fn.isdirectory(node_folder) == 1 then
   vim.env.PATH = node_folder .. (vim.fn.has "win32" == 1 and ";" or ":") .. vim.env.PATH
 end
 
+-- Mason's tools, such as language servers. Last, so that tools installed in another way win.
+vim.env.PATH = vim.env.PATH .. (vim.fn.has "win32" == 1 and ";" or ":") .. vim.fn.stdpath "data" .. "/mason/bin"
+
 -- Must be set before any key that uses <Leader>
 vim.g.mapleader = " "
 vim.g.maplocalleader = ","
 
 require "user.options"
 require "user.keybinds"
+vim.cmd.colorscheme "brogrammer"
 
 -- Not lazy.nvim's usual folder and lock file, which the AstroNvim config on the `astrovim` branch uses
 local data_folder = vim.fn.stdpath "data"

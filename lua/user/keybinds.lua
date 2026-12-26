@@ -14,6 +14,8 @@ keymap("n", "<C-l>", "<C-w>l", { desc = "Go to right window" })
 keymap("i", "<C-s>", "<C-o>:w<CR>", { desc = "Save file" })
 keymap("n", "<C-s>", ":w<CR>", { desc = "Save file" })
 
+keymap("n", "<Esc>", "<Cmd>nohlsearch<CR><Esc>", { desc = "Clear search highlights" })
+
 -- Move selected lines up/down
 keymap("v", "<A-d>", ":m '>+1<CR>gv=gv", { desc = "Move selection down" })
 keymap("v", "<A-e>", ":m '<-2<CR>gv=gv", { desc = "Move selection up" })

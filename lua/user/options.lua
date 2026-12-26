@@ -32,12 +32,23 @@ vim.opt.smartcase = true -- ...unless the search has a capital letter
 vim.opt.splitright = true -- New side by side windows open on the right
 vim.opt.splitbelow = true -- New stacked windows open below
 vim.opt.laststatus = 3 -- One status line for all windows
+vim.opt.showmode = false -- The status line shows the mode
 vim.opt.winborder = "rounded" -- Border of floating windows
-vim.opt.fillchars = { eob = " " } -- No "~" below the end of a file
+vim.opt.fillchars = {
+  eob = " ", -- No "~" below the end of a file
+  foldopen = "", -- At the start of each fold. Color: FoldColumn in colors/brogrammer.lua
+  foldclose = "",
+  foldsep = " ",
+  foldinner = " ", -- Instead of numbers for nested folds
+}
 
 -- Folding (nvim-ufo provides the folds)
 vim.opt.foldcolumn = "1"
 vim.opt.signcolumn = "yes"
+
+-- Left of the code: line number (%l), fold arrow (%C), Git bar and other signs (%s). The space after the number
+-- is only there with line numbers on, so that lists and terminals do not get an empty column.
+vim.opt.statuscolumn = "%=%l%{&number || &relativenumber ? ' ' : ''}%C%s"
 
 -- A file opened in a window left over from the dashboard, picker or file tree inherits its
 -- window-local settings, so re-apply the gutter options whenever a normal file is shown
@@ -51,3 +62,14 @@ vim.api.nvim_create_autocmd("BufWinEnter", {
     vim.wo.foldcolumn = "1"
   end,
 })
+
+-- A diff folds the unchanged lines away. Start with these folds open; zM closes them and zR opens them again.
+-- The Claude review sets its own folds after this.
+local function open_diff_folds()
+  for _, window in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.wo[window].diff then vim.wo[window][0].foldlevel = 99 end
+  end
+end
+local diff_group = vim.api.nvim_create_augroup("user_diff_folds", { clear = true })
+vim.api.nvim_create_autocmd("OptionSet", { group = diff_group, pattern = "diff", callback = open_diff_folds })
+vim.api.nvim_create_autocmd("VimEnter", { group = diff_group, callback = open_diff_folds }) -- nvim -d
