@@ -26,6 +26,12 @@ keymap("n", "dd", without_yank "dd", { expr = true, desc = "Delete line (no yank
 keymap({ "n", "v" }, "C", without_yank "C", { expr = true, desc = "Change to end of line (no yank)" })
 keymap({ "n", "v" }, "D", without_yank "D", { expr = true, desc = "Delete to end of line (no yank)" })
 
+-- The mappings above cannot tell a typed "+ from no register, so these keep it
+for _, keys in ipairs { '"+d', '"+C', '"+D' } do
+  keymap({ "n", "v" }, keys, keys, { desc = "Delete to clipboard" })
+end
+keymap("n", '"+dd', '"+dd', { desc = "Cut line to clipboard" })
+
 -- Cut (x / X) goes to the system clipboard
 keymap("n", "x", '"+x', { desc = "Cut character to clipboard" })
 keymap("v", "x", '"+d', { desc = "Cut selection to clipboard" })
