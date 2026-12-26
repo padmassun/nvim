@@ -9,7 +9,7 @@
 
 local colors = {
   background = "#0c0c0c", -- almost black; #1a1a1a in the original
-  text = "#ecf0f1",
+  bright_text = "#ecf0f1", -- the text of the original
   red = "#e74c3c",
   green = "#2ecc71",
   yellow = "#f1c40f",
@@ -28,7 +28,7 @@ local colors = {
     dark_background = "#0f0f0f",
     selected = "#2e2e2e",
     border = "#6a6a6a",
-    text = "#f8f8f2",
+    bright_text = "#f8f8f2",
     dim_text = "#a0a0a0",
     pink = "#f92672",
     green = "#a6e22e",
@@ -52,7 +52,10 @@ local function tint(color, amount)
 end
 
 colors.tint = tint
-colors.selection = tint(colors.text, 0.15) -- not lighter, or comments and purple become hard to read on it
+-- The normal text. The number is its brightness: 1 is as bright as in the original.
+colors.text = tint(colors.bright_text, 0.8)
+colors.ui.text = tint(colors.ui.bright_text, 0.8)
+colors.selection = tint(colors.bright_text, 0.15) -- not lighter, or comments and purple become hard to read on it
 colors.reference = tint(colors.blue, 0.2)
 colors.search = tint(colors.red, 0.45)
 -- Not brighter, or the code on them becomes hard to read

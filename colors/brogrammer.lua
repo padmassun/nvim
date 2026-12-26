@@ -20,7 +20,7 @@ local groups = {
   LineNr = { fg = c.line_number, bg = c.gutter },
   CursorLineNr = { fg = c.yellow, bg = c.current_line, bold = true },
   SignColumn = { bg = c.gutter },
-  FoldColumn = { fg = c.text, bg = c.gutter, bold = true }, -- brighter than the line numbers
+  FoldColumn = { fg = c.bright_text, bg = c.gutter, bold = true }, -- brighter than the line numbers
   CursorLineFold = { fg = c.yellow, bg = c.current_line, bold = true },
   CursorLineSign = { bg = c.current_line },
   Folded = { fg = c.blue, bg = c.current_line },
