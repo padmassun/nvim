@@ -4,7 +4,7 @@
 -- https://marketplace.visualstudio.com/items?itemName=gerane.Theme-Brogrammer
 -- and with its Vim version, by Marcio Mazza, which YAML follows:
 -- https://github.com/marciomazza/vim-brogrammer-theme
--- The interface around the code (`ui`) has the colors of Sublime Text's own Monokai instead.
+-- The interface around the code (`ui`) has the bright colors of Sublime Text's own Monokai instead.
 -- Used by colors/brogrammer.lua, lua/user/brogrammer_interface.lua and lua/lualine/themes/brogrammer.lua.
 
 local colors = {
@@ -24,12 +24,12 @@ local colors = {
   current_line = "#1c1c1c",
 
   ui = {
-    background = "#272822",
-    dark_background = "#1e1f1c",
-    selected = "#49483e",
-    border = "#75715e",
+    background = "#141414", -- these grays are neutral, unlike the greenish ones of Monokai
+    dark_background = "#0f0f0f",
+    selected = "#2e2e2e",
+    border = "#6a6a6a",
     text = "#f8f8f2",
-    dim_text = "#a5a28f", -- not in Monokai: between its border and text colors
+    dim_text = "#a0a0a0",
     pink = "#f92672",
     green = "#a6e22e",
     yellow = "#e6db74",

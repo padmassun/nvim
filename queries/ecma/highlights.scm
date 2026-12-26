@@ -8,3 +8,5 @@
 ; Objects of the browser and Node.js, unlike `this`
 ((identifier) @variable.builtin.object
   (#any-of? @variable.builtin.object "document" "window" "console" "module"))
+
+(hash_bang_line) @comment ; #!/usr/bin/env node

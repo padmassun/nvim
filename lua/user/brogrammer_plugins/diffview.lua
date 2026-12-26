@@ -1,0 +1,36 @@
+-- https://github.com/sindrets/diffview.nvim
+
+return function(c)
+  return {
+    DiffviewDim1 = { link = "Comment" },
+    DiffviewPrimary = { fg = c.blue },
+    DiffviewSecondary = { fg = c.green },
+    DiffviewNormal = { fg = c.text, bg = c.surface },
+    DiffviewWinSeparator = { fg = c.selected },
+    DiffviewFilePanelTitle = { fg = c.blue, bold = true },
+    DiffviewFilePanelCounter = { fg = c.text },
+    DiffviewFilePanelRootPath = { fg = c.purple, bold = true },
+    DiffviewFilePanelFileName = { fg = c.text },
+    DiffviewFilePanelSelected = { fg = c.yellow },
+    DiffviewFilePanelPath = { link = "Comment" },
+    DiffviewFilePanelInsertions = { fg = c.green },
+    DiffviewFilePanelDeletions = { fg = c.red },
+    DiffviewFilePanelConflicts = { fg = c.yellow },
+    DiffviewFolderName = { fg = c.blue, bold = true },
+    DiffviewFolderSign = { fg = c.blue },
+    DiffviewHash = { fg = c.orange },
+    DiffviewReference = { fg = c.blue, bold = true },
+    DiffviewReflogSelector = { fg = c.purple },
+    DiffviewStatusAdded = { fg = c.green },
+    DiffviewStatusUntracked = { fg = c.green },
+    DiffviewStatusModified = { fg = c.yellow },
+    DiffviewStatusRenamed = { fg = c.yellow },
+    DiffviewStatusCopied = { fg = c.yellow },
+    DiffviewStatusTypeChange = { fg = c.yellow },
+    DiffviewStatusUnmerged = { fg = c.yellow },
+    DiffviewStatusUnknown = { fg = c.red },
+    DiffviewStatusDeleted = { fg = c.red },
+    DiffviewStatusBroken = { fg = c.red },
+    DiffviewStatusIgnored = { fg = c.border },
+  }
+end

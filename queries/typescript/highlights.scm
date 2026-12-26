@@ -11,3 +11,7 @@
 (method_signature "?" @operator)
 (optional_parameter "?" @operator)
 (public_field_definition [ "?" "!" ] @operator)
+
+; Members of an enum, which language servers also color as constants
+(enum_body name: (property_identifier) @constant)
+(enum_assignment name: (property_identifier) @constant)

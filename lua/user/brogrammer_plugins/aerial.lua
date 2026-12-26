@@ -1,0 +1,45 @@
+-- https://github.com/stevearc/aerial.nvim
+
+return function(c)
+  return {
+    AerialLine = { fg = c.yellow, bg = "NONE" },
+    AerialGuide = { fg = c.dim_text },
+    AerialBooleanIcon = { link = "@boolean" },
+    AerialClassIcon = { link = "@type" },
+    AerialConstantIcon = { link = "@constant" },
+    AerialConstructorIcon = { link = "@constructor" },
+    AerialFieldIcon = { link = "@variable.member" },
+    AerialFunctionIcon = { link = "@function" },
+    AerialMethodIcon = { link = "@function" },
+    AerialNamespaceIcon = { link = "@module" },
+    AerialNumberIcon = { link = "@number" },
+    AerialOperatorIcon = { link = "@operator" },
+    AerialTypeParameterIcon = { link = "@type" },
+    AerialPropertyIcon = { link = "@property" },
+    AerialStringIcon = { link = "@string" },
+    AerialVariableIcon = { link = "@constant" },
+    AerialEnumMemberIcon = { link = "@variable.member" },
+    AerialEnumIcon = { link = "@type" },
+    AerialFileIcon = { link = "@markup.link.url" },
+    AerialModuleIcon = { link = "@module" },
+    AerialPackageIcon = { link = "@module" },
+    AerialInterfaceIcon = { link = "@type" },
+    AerialStructIcon = { link = "@type" },
+    AerialEventIcon = { link = "@type" },
+    AerialArrayIcon = { link = "@constant" },
+    AerialObjectIcon = { link = "@type" },
+    AerialKeyIcon = { link = "@type" },
+    AerialNullIcon = { link = "@type" },
+
+    -- From tokyonight
+    AerialColorIcon = { link = "LspKindColor" },
+    AerialFolderIcon = { link = "LspKindFolder" },
+    AerialKeywordIcon = { link = "LspKindKeyword" },
+    AerialNormal = { fg = c.text, bg = "NONE" },
+    AerialReferenceIcon = { link = "LspKindReference" },
+    AerialSnippetIcon = { link = "LspKindSnippet" },
+    AerialTextIcon = { link = "LspKindText" },
+    AerialUnitIcon = { link = "LspKindUnit" },
+    AerialValueIcon = { link = "LspKindValue" },
+  }
+end

@@ -1,5 +1,8 @@
--- Brogrammer for Neovim: the editor and the code. The interface around them, including plugins, is in
--- lua/user/brogrammer_interface.lua, and all colors with their source in lua/user/brogrammer_colors.lua.
+-- Brogrammer for Neovim: the editor and the code. The rest is in lua/user/:
+--   brogrammer_colors.lua      all colors, with their source
+--   brogrammer_interface.lua   windows, menus and messages
+--   brogrammer_plugins/        one file for each plugin
+--   brogrammer_lsp.lua         what language servers add to the code
 
 vim.cmd.highlight "clear"
 vim.o.background = "dark"
@@ -37,7 +40,7 @@ local groups = {
 
   -- Changes, also used by the Claude review
   DiffAdd = { bg = c.added },
-  DiffDelete = { bg = c.removed },
+  DiffDelete = { fg = c.selection }, -- stripes where lines are missing, see fillchars in options.lua
   DiffChange = { bg = c.changed },
   DiffText = { bg = c.changed_text },
   DiffTextAdd = { bg = c.changed_text },
@@ -91,9 +94,11 @@ local groups = {
   ["@variable.builtin"] = { fg = c.orange },
   ["@variable.builtin.object"] = { fg = c.blue, bold = true }, -- document, window
   ["@variable.parameter"] = { fg = c.orange },
+  ["@variable.parameter.builtin"] = { fg = c.orange }, -- _ or it in some languages
   ["@variable.member"] = { fg = c.text },
   ["@property"] = { fg = c.text },
   ["@module"] = { fg = c.text },
+  ["@module.builtin"] = { fg = c.blue, bold = true },
   ["@constructor"] = { fg = c.green },
   ["@function.builtin"] = { fg = c.blue, bold = true },
   ["@type"] = { fg = c.green }, -- class names, so that they differ from the blue `class`
@@ -124,6 +129,7 @@ local groups = {
   ["@markup.heading.marker"] = { fg = c.blue, bold = true }, -- the # signs
   ["@markup.strong"] = { fg = c.green, bold = true },
   ["@markup.italic"] = { fg = c.green, italic = true },
+  ["@markup.math"] = { fg = c.purple },
   ["@markup.quote"] = { fg = c.yellow },
   ["@markup.raw"] = { fg = c.red },
   ["@markup.list"] = { fg = c.yellow },
@@ -137,31 +143,13 @@ local groups = {
   ["@comment.warning"] = { fg = c.orange, bold = true },
   ["@comment.note"] = { fg = c.blue, bold = true },
 
-  -- What a language server knows about the code
+  -- Language servers. Their colors for the code itself are in lua/user/brogrammer_lsp.lua.
   LspReferenceText = { bg = c.reference }, -- other uses of the name under the cursor
   LspReferenceRead = { bg = c.reference },
   LspReferenceWrite = { bg = c.reference, underline = true },
   LspSignatureActiveParameter = { fg = c.orange, bold = true },
   LspInlayHint = { fg = c.comment, bg = c.gutter },
   LspCodeLens = { fg = c.comment },
-  ["@lsp.type.boolean"] = { link = "@boolean" },
-  ["@lsp.type.builtinType"] = { link = "@type.builtin" },
-  ["@lsp.type.escapeSequence"] = { link = "@string.escape" },
-  ["@lsp.type.modifier"] = { link = "@keyword.modifier" },
-  ["@lsp.type.selfKeyword"] = { link = "@variable.builtin" },
-  ["@lsp.type.selfParameter"] = { link = "@variable.builtin" },
-  ["@lsp.type.selfTypeKeyword"] = { link = "@variable.builtin" },
-  ["@lsp.type.typeAlias"] = { link = "@type" },
-  ["@lsp.type.unresolvedReference"] = { sp = c.red, undercurl = true },
-  ["@lsp.typemod.class.defaultLibrary"] = { link = "@type.builtin" },
-  ["@lsp.typemod.enum.defaultLibrary"] = { link = "@type.builtin" },
-  ["@lsp.typemod.enumMember.defaultLibrary"] = { link = "@constant.builtin" },
-  ["@lsp.typemod.function.defaultLibrary"] = { link = "@function.builtin" },
-  ["@lsp.typemod.method.defaultLibrary"] = { link = "@function.builtin" },
-  ["@lsp.typemod.type.defaultLibrary"] = { link = "@type.builtin" },
-  ["@lsp.typemod.variable.callable"] = { link = "@function" },
-  ["@lsp.typemod.variable.defaultLibrary"] = { link = "@variable.builtin" },
-  ["@lsp.typemod.variable.static"] = { link = "@constant" },
 
   -- Files with diffs
   ["@diff.plus"] = { fg = c.green },
@@ -182,42 +170,42 @@ local groups = {
   diffIndexLine = { fg = c.comment },
   diffLine = { fg = c.purple },
 
-  -- Plugins that draw in the editor
-  GitSignsAdd = { fg = c.green, bg = c.gutter },
-  GitSignsChange = { fg = c.purple, bg = c.gutter },
-  GitSignsDelete = { fg = c.red, bg = c.gutter },
-  BlinkCmpGhostText = { fg = c.comment },
-  SnacksIndent = { fg = c.current_line, nocombine = true },
-  SnacksIndentScope = { fg = c.line_number, nocombine = true },
+  -- Neovim's own debugger, :Termdebug
   debugBreakpoint = { fg = c.red, bg = c.gutter },
   debugPC = { bg = c.changed },
-  DapStoppedLine = { bg = c.changed },
 }
 
 -- Details of single languages
 groups["@property.json"] = { fg = c.yellow }
 groups["@constructor.lua"] = { fg = c.text } -- the { } of tables
 groups["@module.cpp"] = { fg = c.green } -- std::
-groups["@lsp.type.namespace.cpp"] = { fg = c.green }
 groups["@function.macro.python"] = { fg = c.blue } -- !r in f"{name!r}"
 groups["@constant.html"] = { fg = c.red } -- <!DOCTYPE html>
-groups["@markup.heading.html"] = { fg = c.text, bold = true } -- <title>
-groups["@markup.link.label.html"] = { fg = c.text }
-groups["@markup.strong.html"] = { fg = c.text, bold = true }
-groups["@markup.italic.html"] = { fg = c.text, italic = true }
 groups["@markup.heading.markdown"] = { fg = c.text, bold = true } -- the first row of a table
 groups["@punctuation.special.markdown"] = { fg = c.comment } -- lines of tables, and ---
 groups["@label.markdown"] = { fg = c.comment } -- the language after ```
 groups["@punctuation.delimiter.comment"] = { fg = c.comment, italic = true } -- the colon of TODO:
 groups["@punctuation.bracket.comment"] = { fg = c.comment, italic = true }
 groups["@string.special.url.comment"] = { fg = c.comment, underline = true }
-for level = 1, 6 do
-  groups["@markup.heading." .. level .. ".html"] = { fg = c.text, bold = true }
+-- Text inside tags, such as <h1> and <a>: white, as in HTML
+for _, language in ipairs { "html", "javascript", "tsx", "vue", "svelte", "astro", "angular", "blade" } do
+  groups["@markup.heading." .. language] = { fg = c.text, bold = true }
+  for level = 1, 6 do
+    groups["@markup.heading." .. level .. "." .. language] = { fg = c.text, bold = true }
+  end
+  groups["@markup.strong." .. language] = { fg = c.text, bold = true }
+  groups["@markup.italic." .. language] = { fg = c.text, italic = true }
+  groups["@markup.link.label." .. language] = { fg = c.text }
 end
-for _, language in ipairs { "python", "bash" } do
+-- stylua: ignore
+local scripts = {
+  "bash", "cmake", "fish", "groovy", "just", "kotlin", "lua", "luau", "nu", "ocaml", "pkl", "python", "r", "ruby",
+  "rust", "starlark", "teal", "zsh",
+}
+for _, language in ipairs(scripts) do
   groups["@keyword.directive." .. language] = { fg = c.comment, italic = true } -- #!/bin/bash
 end
-for _, language in ipairs { "css", "scss" } do
+for _, language in ipairs { "css", "scss", "styled" } do
   groups["@type." .. language] = { fg = c.green } -- .class
   groups["@constant." .. language] = { fg = c.green } -- #id
   groups["@constant.value." .. language] = { fg = c.purple } -- auto
@@ -254,7 +242,12 @@ for color, names in pairs(without_treesitter) do
   end
 end
 
-for _, list in ipairs { groups, require "user.brogrammer_interface" } do
+for _, list in ipairs {
+  groups,
+  require "user.brogrammer_interface",
+  require "user.brogrammer_plugins",
+  require "user.brogrammer_lsp",
+} do
   for group, colors in pairs(list) do
     vim.api.nvim_set_hl(0, group, colors)
   end
