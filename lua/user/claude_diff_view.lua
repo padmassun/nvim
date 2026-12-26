@@ -307,10 +307,19 @@ end
 
 -- The line by line window floats, so Neovim finds no window on its right. Side by side, the usual
 -- window movement reaches the list from the right side.
-function M.move_right()
+local function focus_list_from_inline()
   local view = view_of_current_window()
   local is_inline = view and view.inline_window == vim.api.nvim_get_current_win()
-  if not (is_inline and require("user.claude_sidebar").focus()) then vim.cmd "wincmd l" end
+  return is_inline and require("user.claude_sidebar").focus()
+end
+
+function M.move_right()
+  if not focus_list_from_inline() then vim.cmd "wincmd l" end
+end
+
+-- For Shift+Tab, which otherwise goes to a side below the line by line window, and from there back to it
+function M.next_window()
+  if not focus_list_from_inline() then vim.cmd "wincmd w" end
 end
 
 -- Single keys that only work inside a diff view. M.detach removes them again.
@@ -326,6 +335,7 @@ local view_keys = {
   t = { M.toggle_layout, "Toggle side by side / line by line" },
   f = { M.toggle_fold, "Fold or unfold unchanged lines" },
   ["<C-l>"] = { M.move_right, "Window on the right, or the list of files" },
+  ["<S-Tab>"] = { M.next_window, "Next window, or the list of files" },
 }
 
 function M.map_keys(bufnr)

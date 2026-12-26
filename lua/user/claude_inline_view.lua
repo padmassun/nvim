@@ -17,7 +17,7 @@ local after_colors = vim.api.nvim_create_namespace "user_claude_after_colors"
 
 -- Both are also used for the next diffs, until Neovim is closed
 M.line_by_line = true
-M.wrap = true -- follows <Leader>uw and :set wrap inside a diff
+M.wrap = true -- follows :set wrap inside a diff
 M.fold = false -- f inside a diff hides the unchanged lines, except those around a change
 
 local CONTEXT_LINES = 3
@@ -30,20 +30,19 @@ local function set_colors()
   local removed_text = { bg = "#c4283a", fg = "#ffffff", bold = true }
   local added_line = { bg = "#123f22" }
   local added_text = { bg = "#1c8a3f", fg = "#ffffff", bold = true }
-  local no_line_here = { bg = "#1d1f2b", fg = "#4a4e66" }
 
   vim.api.nvim_set_hl(0, "ClaudeRemovedLine", removed_line)
   vim.api.nvim_set_hl(0, "ClaudeRemovedText", removed_text)
   vim.api.nvim_set_hl(0, "ClaudeAddedLine", added_line)
   vim.api.nvim_set_hl(0, "ClaudeAddedText", added_text)
 
-  -- Side by side: everything that differs is red on the left and green on the right
+  -- Side by side: everything that differs is red on the left and green on the right. Where a side has no lines, it
+  -- shows the stripes of the theme.
   local function set_side_colors(namespace, line, text)
     vim.api.nvim_set_hl(namespace, "DiffAdd", line)
     vim.api.nvim_set_hl(namespace, "DiffChange", line)
     vim.api.nvim_set_hl(namespace, "DiffText", text)
     vim.api.nvim_set_hl(namespace, "DiffTextAdd", text)
-    vim.api.nvim_set_hl(namespace, "DiffDelete", no_line_here)
   end
   set_side_colors(before_colors, removed_line, removed_text)
   set_side_colors(after_colors, added_line, added_text)

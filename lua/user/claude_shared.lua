@@ -52,6 +52,7 @@ local function start()
   local folder = start_folder()
   local arguments = { "new-session", "-d", "-s", SESSION, "-c", folder }
   -- The session gets the environment of the tmux server, not that of Neovim
+  vim.list_extend(arguments, { "-e", "CLAUDE_NVIM_STATUS_FILE=" .. require("user.claude_status").shared_file })
   if vim.env.CLAUDE_CONFIG_DIR then
     vim.list_extend(arguments, { "-e", "CLAUDE_CONFIG_DIR=" .. vim.env.CLAUDE_CONFIG_DIR })
   end
