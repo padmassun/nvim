@@ -1,0 +1,104 @@
+-- Gives the trail of the cursor (lua/plugins/cursor-animation.lua) three colors:
+--
+--     where it came from                            where it is now
+--     |-- END_PART --|------------------|-- END_PART --|
+--     background  ->        yellow          ->  color of the cursor
+--
+-- The terminal colors the cursor itself, by swapping the colors of the letter and its background. Do not set a color
+-- for it in 'guicursor': GNOME Terminal then stops swapping, and the letter under the cursor is unreadable.
+--
+-- smear-cursor.nvim has no setting for this, so its two drawing functions are wrapped here. When an update of the
+-- plugin removes them, the trail keeps the plugin's own look, with one color that fades out.
+
+local M = {}
+
+local END_PART = 0.15 -- of the length of the trail
+
+local STEPS = 40 -- different colors along the trail
+local ATTENUATION_STEPS = 8 -- for cells that the trail covers only partly
+local GAMMA = 2.2 -- how the plugin mixes these
+
+-- The groups that the colors come from: { name, attribute, color when the theme has none }
+local sources = {
+  start = { "Normal", "bg", 0x000000 },
+  middle = { "SmearCursorTrail", "bg", 0xf1c40f },
+  finish = { "Cursor", "bg", 0xffffff },
+}
+
+local colors = {} -- of the current theme, as numbers
+local created = {} -- the groups that exist already
+
+local function reset()
+  created = {}
+  for name, source in pairs(sources) do
+    colors[name] = vim.api.nvim_get_hl(0, { name = source[1], link = false })[source[2]] or source[3]
+  end
+end
+
+local function mix(from, to, amount)
+  local mixed = 0
+  for _, unit in ipairs { 0x10000, 0x100, 1 } do
+    local first, second = math.floor(from / unit) % 0x100, math.floor(to / unit) % 0x100
+    mixed = mixed + math.floor(first + (second - first) * amount + 0.5) * unit
+  end
+  return mixed
+end
+
+-- position: 0 at the start of the trail, 1 at the cursor
+local function color_at(position)
+  if position < END_PART then return mix(colors.start, colors.middle, position / END_PART) end
+  if position > 1 - END_PART then return mix(colors.finish, colors.middle, (1 - position) / END_PART) end
+  return colors.middle
+end
+
+-- coverage: how much of the cell the trail covers. inverted: the character is what the trail does not cover.
+local function group_for(position, coverage, inverted)
+  local step = math.floor(position * STEPS + 0.5)
+  local shade = math.max(1, math.floor(coverage * ATTENUATION_STEPS + 0.5))
+  local name = ("UserCursorTrail%s%d_%d"):format(inverted and "Inverted" or "", step, shade)
+  if not created[name] then
+    local color = mix(colors.start, color_at(step / STEPS), (shade / ATTENUATION_STEPS) ^ (1 / GAMMA))
+    local group = inverted and { fg = colors.start, bg = color } or { fg = color }
+    group.blend = 0 -- solid, because the windows of the plugin are transparent
+    vim.api.nvim_set_hl(0, name, group)
+    created[name] = true
+  end
+  return name
+end
+
+function M.setup()
+  local has_draw, draw = pcall(require, "smear_cursor.draw")
+  local has_config, config = pcall(require, "smear_cursor.config")
+  if not has_draw or not has_config or not draw.draw_quad or not draw.draw_character then return end
+
+  reset()
+  vim.api.nvim_create_autocmd("ColorScheme", {
+    group = vim.api.nvim_create_augroup("user_cursor_trail", { clear = true }),
+    callback = reset,
+  })
+  config.gradient_exponent = 0 -- no fading by the plugin, so that its level is only the coverage of a cell
+
+  local origin, direction -- of the trail that is being drawn: its front, and the way to its other end
+  local draw_quad, draw_character = draw.draw_quad, draw.draw_character
+
+  draw.draw_quad = function(corners, target, vertical_bar, gradient_origin, gradient_direction, ...)
+    origin, direction = gradient_origin, gradient_direction
+    draw_quad(corners, target, vertical_bar, gradient_origin, gradient_direction, ...)
+    origin, direction = nil, nil
+  end
+
+  draw.draw_character = function(row, column, character, group, ...)
+    local inverted, level = tostring(group):match "^SmearCursor(%a*)(%d*)$"
+    if inverted then
+      local position = 1 -- also for the block that the plugin draws in place of the cursor
+      if origin and direction then
+        local distance = (row + 0.5 - origin[1]) * direction[1] + (column + 0.5 - origin[2]) * direction[2]
+        position = 1 - math.max(0, math.min(1, distance))
+      end
+      group = group_for(position, (tonumber(level) or config.color_levels) / config.color_levels, inverted ~= "")
+    end
+    draw_character(row, column, character, group, ...)
+  end
+end
+
+return M

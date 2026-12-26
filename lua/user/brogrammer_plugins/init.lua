@@ -16,7 +16,7 @@ local in_code = {
   "beacon", "blink_indent", "blink_pairs", "copilot_vim", "dap", "flash", "gitgutter", "gitsigns", "headlines", "hop",
   "illuminate", "indent_blankline", "leap", "lightspeed", "markview", "nvim_surround", "pounce", "rainbow_delimiters",
   "render_markdown", "sandwich", "signify", "treesitter_context", "ts_rainbow", "ts_rainbow2", "ufo", "vim_sneak",
-  "vimwiki", "ale", "codeium", "indentmini", "scrollbar", "sidekick", "supermaven", "yanky",
+  "vimwiki", "ale", "codeium", "indentmini", "scrollbar", "sidekick", "smear_cursor", "supermaven", "yanky",
 }
 
 local shared = {

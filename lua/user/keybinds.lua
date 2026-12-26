@@ -10,6 +10,17 @@ keymap("n", "<C-j>", "<C-w>j", { desc = "Go to window below" })
 keymap("n", "<C-k>", "<C-w>k", { desc = "Go to window above" })
 keymap("n", "<C-l>", "<C-w>l", { desc = "Go to right window" })
 
+-- Shift+Tab: the next window, round and round. Skips floating windows, such as messages. Not Ctrl+Tab, which
+-- terminals send as Tab or use for their own tabs.
+keymap("n", "<S-Tab>", function()
+  local windows = vim.tbl_filter(
+    function(window) return vim.api.nvim_win_get_config(window).relative == "" end,
+    vim.api.nvim_tabpage_list_wins(0) -- in the order of the screen
+  )
+  local current = vim.fn.index(windows, vim.api.nvim_get_current_win()) -- from 0, and -1 in a floating window
+  vim.api.nvim_set_current_win(windows[(current + 1) % #windows + 1])
+end, { desc = "Go to next window" })
+
 -- Save with Ctrl + s (stays in insert mode)
 keymap("i", "<C-s>", "<C-o>:w<CR>", { desc = "Save file" })
 keymap("n", "<C-s>", ":w<CR>", { desc = "Save file" })
