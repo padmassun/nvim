@@ -8,7 +8,9 @@ return {
     delay = 400,
     spec = {
       { "<Leader>a", group = "Claude", mode = { "n", "x" } },
+      { "<Leader>f", group = "Find" },
       { "<Leader>g", group = "Git" },
+      { "<Leader>h", group = "Pinned files" },
     },
   },
 }

@@ -2,16 +2,15 @@
 -- Source: https://github.com/rohit-kumar-j/dotfiles/blob/main/.config/nvim/lua/core/plugin_config/nvim-ufo.lua
 -- https://www.reddit.com/r/neovim/comments/1emhivb/how_to_fold_only_2nd_or_nth_level_folds_in_a/
 
--- Space 1 to 7, like VS Code's Ctrl+K Ctrl+N: fold only the regions at nesting level N
+-- z1 to z7, like VS Code's Ctrl+K Ctrl+N: fold only the regions at nesting level N
 local keys = {
   -- zR/zM through ufo keep 'foldlevel' high, which manual folds need
   { "zR", function() require("ufo").openAllFolds() end, desc = "Open all folds" },
   { "zM", function() require("ufo").closeAllFolds() end, desc = "Close all folds" },
-  { "<Leader>0", function() require("ufo").openAllFolds() end, desc = "Unfold all" },
 }
 for level = 1, 7 do
   table.insert(keys, {
-    "<Leader>" .. level,
+    "z" .. level,
     function() require("user.folding").close_level(level) end,
     desc = "Fold level " .. level,
   })
