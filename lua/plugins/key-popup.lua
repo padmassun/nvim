@@ -10,7 +10,7 @@ return {
       { "<Leader>a", group = "Claude", mode = { "n", "x" } },
       { "<Leader>f", group = "Find" },
       { "<Leader>g", group = "Git" },
-      { "<Leader>h", group = "Pinned files" },
+      { "<Leader>h", group = "Files: pinned and open" },
     },
   },
 }

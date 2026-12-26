@@ -1,6 +1,5 @@
 -- Searchable lists of files and text, from snacks.nvim (lua/plugins/snacks.lua turns them on). Type parts of a name in
 -- any order; Enter opens it, Ctrl+V in a split. Alt+I also shows files that Git ignores.
--- In the list of open files, Ctrl+X closes one.
 
 local function pick(source)
   return function() require("snacks").picker[source]() end
@@ -11,7 +10,7 @@ return {
   "folke/snacks.nvim",
   keys = {
     { "<Leader>ff", pick "smart", desc = "Open a file" },
-    { "<Leader>fb", pick "buffers", desc = "Open files only" },
+    { "<Leader>fb", function() require("user.file_list").toggle() end, desc = "Pinned and open files" },
     { "<Leader>fw", pick "grep", desc = "Search text in files" },
   },
   opts = {

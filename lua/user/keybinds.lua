@@ -25,6 +25,17 @@ end, { desc = "Go to next window" })
 keymap("i", "<C-s>", "<C-o>:w<CR>", { desc = "Save file" })
 keymap("n", "<C-s>", ":w<CR>", { desc = "Save file" })
 
+-- All three ask first when there are unsaved changes
+keymap("n", "<Leader>c", function()
+  if vim.bo.buftype == "" then
+    require("snacks").bufdelete() -- keeps the window, and shows the file from before in it
+  else
+    vim.notify("There is no file here to close. <Leader>q closes the window.", vim.log.levels.WARN)
+  end
+end, { desc = "Close file" })
+keymap("n", "<Leader>q", "<Cmd>confirm quit<CR>", { desc = "Close window" })
+keymap("n", "<Leader>Q", "<Cmd>confirm quitall<CR>", { desc = "Quit Neovim" })
+
 keymap("n", "<Esc>", "<Cmd>nohlsearch<CR><Esc>", { desc = "Clear search highlights" })
 
 -- Move selected lines up/down
