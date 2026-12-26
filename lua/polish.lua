@@ -29,13 +29,13 @@ vim.keymap.set("n", "<C-b>", function()
 
   vim.cmd "write"
   local python_command = vim.uv.os_uname().sysname == "Linux" and "python3" or "python"
-  vim.cmd(
-    ('2TermExec size=10 direction=horizontal name=python dir="%s" cmd="%s %s"'):format(
-      vim.fn.expand "%:p:h",
-      python_command,
-      vim.fn.expand "%:p"
-    )
-  )
+  -- Not :TermExec, which fails with a count until toggleterm has loaded. Its "dir" is not used either, because
+  -- toggleterm does not quote it when it changes the folder of an open terminal.
+  local change_folder = vim.o.shell:lower():find "cmd" and "cd /d " or "cd "
+  local exec = require("toggleterm").exec
+  local function run(command) exec(command, 2, 10, nil, "horizontal", "python") end
+  run(change_folder .. vim.fn.shellescape(vim.fn.expand "%:p:h"))
+  run(python_command .. " " .. vim.fn.shellescape(vim.fn.expand "%:p"))
 end, { desc = "Run Python file in terminal" })
 
 -- Copy a shell command that runs the current Python file to the clipboard
