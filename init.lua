@@ -1,5 +1,5 @@
--- This file simply bootstraps the installation of Lazy.nvim and then calls other files for execution
--- This file doesn't necessarily need to be touched, BE CAUTIOUS editing this file and proceed at your own risk.
+-- Entry point: options and keys first, then the plugins in lua/plugins/ (one file per feature).
+
 -- Use the newer Node.js from ~/.local/opt/node inside Neovim: the HTML, CSS, JSON and TypeScript
 -- language servers and prettierd do not run on the system's Node 12
 local node_folder = vim.fn.expand "~/.local/opt/node/bin"
@@ -7,28 +7,32 @@ if vim.fn.isdirectory(node_folder) == 1 then
   vim.env.PATH = node_folder .. (vim.fn.has "win32" == 1 and ";" or ":") .. vim.env.PATH
 end
 
-local lazypath = vim.env.LAZY or vim.fn.stdpath "data" .. "/lazy/lazy.nvim"
+-- Must be set before any key that uses <Leader>
+vim.g.mapleader = " "
+vim.g.maplocalleader = ","
 
-if not (vim.env.LAZY or (vim.uv or vim.loop).fs_stat(lazypath)) then
-  -- stylua: ignore
-  local result = vim.fn.system({ "git", "clone", "--filter=blob:none", "https://github.com/folke/lazy.nvim.git", "--branch=stable", lazypath })
+require "user.options"
+require "user.keybinds"
+
+-- Not lazy.nvim's usual folder and lock file, which the AstroNvim config on the `astrovim` branch uses
+local data_folder = vim.fn.stdpath "data"
+local plugin_folder = data_folder .. "/lazy-own"
+local lazy_path = plugin_folder .. "/lazy.nvim"
+
+if not vim.uv.fs_stat(lazy_path) then
+  local url = "https://github.com/folke/lazy.nvim.git"
+  local output = vim.fn.system { "git", "clone", "--filter=blob:none", "--branch=stable", url, lazy_path }
   if vim.v.shell_error ~= 0 then
-    -- stylua: ignore
-    vim.api.nvim_echo({ { ("Error cloning lazy.nvim:\n%s\n"):format(result), "ErrorMsg" }, { "Press any key to exit...", "MoreMsg" } }, true, {})
-    vim.fn.getchar()
-    vim.cmd.quit()
+    vim.api.nvim_echo({ { "Could not download lazy.nvim:\n" .. output, "ErrorMsg" } }, true, {})
+    return
   end
 end
+vim.opt.rtp:prepend(lazy_path)
 
-vim.opt.rtp:prepend(lazypath)
-
--- validate that lazy is available
-if not pcall(require, "lazy") then
-  -- stylua: ignore
-  vim.api.nvim_echo({ { ("Unable to load lazy from: %s\n"):format(lazypath), "ErrorMsg" }, { "Press any key to exit...", "MoreMsg" } }, true, {})
-  vim.fn.getchar()
-  vim.cmd.quit()
-end
-
-require "lazy_setup"
-require "polish"
+require("lazy").setup {
+  spec = { { import = "plugins" } },
+  root = plugin_folder,
+  lockfile = data_folder .. "/lazy-own-lock.json",
+  rocks = { enabled = false },
+  change_detection = { notify = false },
+}

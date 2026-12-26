@@ -16,6 +16,25 @@ vim.opt.expandtab = true -- Use spaces instead of tabs
 vim.opt.smartindent = true -- Smart auto-indenting
 vim.opt.autoindent = true -- Copy indent from current line
 
+-- Clipboard: yank and paste use the system clipboard. The delete and cut keys in keybinds.lua rely on this.
+vim.opt.clipboard = "unnamedplus"
+
+-- Files
+vim.opt.undofile = true -- Undo still works after closing and reopening a file
+vim.opt.confirm = true -- Ask to save instead of refusing to quit
+vim.opt.autoread = true -- Load files that changed on disk, such as Claude's edits
+
+-- Search
+vim.opt.ignorecase = true -- Ignore case...
+vim.opt.smartcase = true -- ...unless the search has a capital letter
+
+-- Windows
+vim.opt.splitright = true -- New side by side windows open on the right
+vim.opt.splitbelow = true -- New stacked windows open below
+vim.opt.laststatus = 3 -- One status line for all windows
+vim.opt.winborder = "rounded" -- Border of floating windows
+vim.opt.fillchars = { eob = " " } -- No "~" below the end of a file
+
 -- Folding (nvim-ufo provides the folds)
 vim.opt.foldcolumn = "1"
 vim.opt.signcolumn = "yes"

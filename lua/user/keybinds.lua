@@ -1,8 +1,14 @@
 local keymap = vim.keymap.set
 
 -- Buffers
-keymap("n", "<A-,>", function() require("astrocore.buffer").nav(-vim.v.count1) end, { desc = "Previous buffer" })
-keymap("n", "<A-.>", function() require("astrocore.buffer").nav(vim.v.count1) end, { desc = "Next buffer" })
+keymap("n", "<A-,>", function() vim.cmd(vim.v.count1 .. "bprevious") end, { desc = "Previous buffer" })
+keymap("n", "<A-.>", function() vim.cmd(vim.v.count1 .. "bnext") end, { desc = "Next buffer" })
+
+-- Move between windows. Terminals get the same keys below.
+keymap("n", "<C-h>", "<C-w>h", { desc = "Go to left window" })
+keymap("n", "<C-j>", "<C-w>j", { desc = "Go to window below" })
+keymap("n", "<C-k>", "<C-w>k", { desc = "Go to window above" })
+keymap("n", "<C-l>", "<C-w>l", { desc = "Go to right window" })
 
 -- Save with Ctrl + s (stays in insert mode)
 keymap("i", "<C-s>", "<C-o>:w<CR>", { desc = "Save file" })
@@ -39,9 +45,6 @@ keymap("n", "X", '"+d', { desc = "Cut {motion} to clipboard" })
 keymap("n", "XX", '"+dd', { desc = "Cut line to clipboard" })
 
 -- Terminal
-keymap("n", "<leader>tt", "<cmd>ToggleTerm<CR>", { desc = "Toggle terminal" })
-keymap("n", "<leader>tc", "<cmd>Cppath<CR>", { desc = "Copy 'cd && python <file>' command" })
-
 local terminal_keymaps_group = vim.api.nvim_create_augroup("user_terminal_keymaps", { clear = true })
 
 -- Window movement in every terminal, including the Claude Code split
@@ -75,28 +78,3 @@ vim.api.nvim_create_autocmd("TermOpen", {
     keymap("t", "jk", [[<C-\><C-n>]], buffer_opts)
   end,
 })
-
--- Space o: switch between the file tree and the file. AstroNvim goes back with `wincmd p`, but
--- edgy.nvim opens more tree panels when the tree gets focus, so the previous window is often
--- another panel. Remember the file window instead.
-local window_before_tree
-
-local function is_file_window(window)
-  if not window or not vim.api.nvim_win_is_valid(window) then return false end
-  if vim.api.nvim_win_get_tabpage(window) ~= vim.api.nvim_get_current_tabpage() then return false end
-  local buffer = vim.api.nvim_win_get_buf(window)
-  return vim.bo[buffer].buftype == "" and vim.api.nvim_win_get_config(window).relative == ""
-end
-
-keymap("n", "<Leader>o", function()
-  if vim.bo.filetype ~= "neo-tree" then
-    window_before_tree = vim.api.nvim_get_current_win()
-    vim.cmd.Neotree "focus"
-    return
-  end
-  local windows = { window_before_tree }
-  vim.list_extend(windows, vim.api.nvim_tabpage_list_wins(0))
-  for _, window in pairs(windows) do
-    if is_file_window(window) then return vim.api.nvim_set_current_win(window) end
-  end
-end, { desc = "Toggle Explorer Focus" })
