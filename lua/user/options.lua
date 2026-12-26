@@ -40,6 +40,7 @@ vim.opt.fillchars = {
   foldclose = "",
   foldsep = " ",
   foldinner = " ", -- Instead of numbers for nested folds
+  diff = "╱", -- In a diff, where the other side has more lines
 }
 
 -- Folding (nvim-ufo provides the folds)
