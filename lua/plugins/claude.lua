@@ -1,5 +1,4 @@
--- Claude Code inside Neovim, and the review of its changes. The code is in lua/user/claude_*.lua, and
--- TESTING.md has checks for it.
+-- Claude Code inside Neovim, and the review of its changes. The code is in lua/user/claude_*.lua.
 
 local toggle_key = "<C-g>"
 
