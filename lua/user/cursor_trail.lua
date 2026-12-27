@@ -83,8 +83,14 @@ function M.setup()
 
   draw.draw_quad = function(corners, target, vertical_bar, gradient_origin, gradient_direction, ...)
     origin, direction = gradient_origin, gradient_direction
-    draw_quad(corners, target, vertical_bar, gradient_origin, gradient_direction, ...)
+    -- Neovim forbids new windows for a moment (E565), such as while cc finds the indentation of HTML. The plugin then
+    -- stops with all events switched off, and no other plugin works anymore.
+    local events = vim.o.eventignore
+    local is_drawn, problem = pcall(draw_quad, corners, target, vertical_bar, gradient_origin, gradient_direction, ...)
     origin, direction = nil, nil
+    if is_drawn then return end
+    vim.o.eventignore = events
+    if not tostring(problem):find "E565" then error(problem, 0) end
   end
 
   draw.draw_character = function(row, column, character, group, ...)

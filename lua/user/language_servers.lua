@@ -1,0 +1,200 @@
+-- The language servers: which ones, their settings, and the keys in files that have one.
+-- lua/plugins/language-servers.lua installs and starts them.
+
+local M = {}
+
+-- The Python with the packages of the project: the active environment, then one in the project folder
+local function find_python(root)
+  local is_windows = vim.fn.has "win32" == 1
+  local folders = { vim.env.VIRTUAL_ENV }
+  if root then vim.list_extend(folders, { root .. "/.venv", root .. "/venv" }) end
+  for _, folder in ipairs(folders) do
+    local python = folder .. (is_windows and "/Scripts/python.exe" or "/bin/python")
+    if vim.fn.executable(python) == 1 then return python end
+  end
+  local python = vim.fn.exepath "python3"
+  return python ~= "" and python or vim.fn.exepath "python"
+end
+
+local typescript_settings = {
+  updateImportsOnFileMove = { enabled = "always" },
+  inlayHints = {
+    enumMemberValues = { enabled = true },
+    functionLikeReturnTypes = { enabled = true },
+    parameterNames = { enabled = "literals" },
+    parameterTypes = { enabled = true },
+    propertyDeclarationTypes = { enabled = true },
+    variableTypes = { enabled = true },
+  },
+}
+
+-- Emmet asks for a request after every letter, and does not say that its answer is only for the text so far. With both,
+-- blink.cmp shows no suggestions, or old ones. So only its symbols start a request, and the next letter asks again.
+-- Inside a tag such as "<di", it would add a second "<".
+local function correct_emmet(client)
+  client.server_capabilities.completionProvider.triggerCharacters = { ">", ")", "]", "}", "@", "*", "$", "+" }
+  local request = client.request
+  client.request = function(self, method, params, handler, ...)
+    if method == "textDocument/completion" and handler then
+      local original_handler = handler
+      local is_in_tag = vim.api.nvim_get_current_line():sub(1, vim.api.nvim_win_get_cursor(0)[2]):find "<[^>]*$"
+      handler = function(problem, items, ...)
+        if vim.islist(items) then items = { isIncomplete = true, items = is_in_tag and {} or items } end
+        return original_handler(problem, items, ...)
+      end
+    end
+    return request(self, method, params, handler, ...)
+  end
+end
+
+-- By the name in nvim-lspconfig, which knows how to start them:
+--   package     the name in Mason
+--   command     the program, to see whether it is installed
+--   needs_node  it runs with Node.js
+--   config      what is different from nvim-lspconfig
+M.servers = {
+  basedpyright = {
+    package = "basedpyright",
+    command = "basedpyright-langserver",
+    config = {
+      before_init = function(_, config)
+        config.settings.python =
+          vim.tbl_extend("force", config.settings.python or {}, { pythonPath = find_python(config.root_dir) })
+      end,
+      settings = {
+        basedpyright = {
+          analysis = {
+            typeCheckingMode = "basic",
+            autoImportCompletions = true,
+            diagnosticSeverityOverrides = {
+              reportUnusedImport = "information",
+              reportUnusedFunction = "information",
+              reportUnusedVariable = "information",
+              reportGeneralTypeIssues = "none",
+              reportOptionalMemberAccess = "none",
+              reportOptionalSubscript = "none",
+              reportPrivateImportUsage = "none",
+            },
+          },
+        },
+      },
+    },
+  },
+  html = {
+    package = "html-lsp",
+    command = "vscode-html-language-server",
+    needs_node = true,
+    config = { filetypes = { "html", "htmldjango" } },
+  },
+  cssls = { package = "css-lsp", command = "vscode-css-language-server", needs_node = true },
+  emmet_ls = { package = "emmet-ls", command = "emmet-ls", needs_node = true, config = { on_init = correct_emmet } },
+  vtsls = {
+    package = "vtsls",
+    command = "vtsls",
+    needs_node = true,
+    config = { settings = { typescript = typescript_settings, javascript = typescript_settings } },
+  },
+  jsonls = {
+    package = "json-lsp",
+    command = "vscode-json-language-server",
+    needs_node = true,
+    config = {
+      before_init = function(_, config) config.settings.json.schemas = require("schemastore").json.schemas() end,
+      settings = { json = { validate = { enable = true } } },
+    },
+  },
+  lua_ls = {
+    package = "lua-language-server",
+    command = "lua-language-server",
+    config = { settings = { Lua = { hint = { enable = true }, workspace = { checkThirdParty = false } } } },
+  },
+}
+
+local function show(kind)
+  return function() require("user.code_places").show(kind) end
+end
+
+-- { mode, key, function, what it does, what the server must be able to do }
+local keys = {
+  { "n", "gd", show "definition", "Go to definition", "textDocument/definition" },
+  { "n", "gy", show "type_definition", "Go to the type", "textDocument/typeDefinition" },
+  { "n", "gI", show "implementation", "Go to implementation", "textDocument/implementation" },
+  { "n", "gD", show "declaration", "Go to declaration", "textDocument/declaration" },
+  { "n", "<Leader>lr", function() require("user.rename").start() end, "Rename", "textDocument/rename" },
+  { "n", "<F2>", function() require("user.rename").start() end, "Rename", "textDocument/rename" },
+  { { "n", "x" }, "<Leader>la", vim.lsp.buf.code_action, "Suggested fixes", "textDocument/codeAction" },
+  {
+    "n",
+    "<Leader>lR",
+    show "references",
+    "Where it is used",
+    "textDocument/references",
+  },
+}
+
+local function set_keys(event)
+  local client = vim.lsp.get_client_by_id(event.data.client_id)
+  if not client then return end
+  for _, key in ipairs(keys) do
+    local mode, lhs, run, description, method = unpack(key)
+    if client:supports_method(method, event.buf) then
+      vim.keymap.set(mode, lhs, function() run() end, { buffer = event.buf, desc = description })
+    end
+  end
+end
+
+-- Ctrl+click, after the cursor went to the click. Only for a click on a letter: not beside the text or on a status line.
+function M.follow_click()
+  local mouse, window = vim.fn.getmousepos(), vim.api.nvim_get_current_win()
+  if mouse.winid ~= window or mouse.line ~= vim.api.nvim_win_get_cursor(window)[1] then return end
+  if mouse.wincol <= vim.fn.getwininfo(window)[1].textoff then return end
+  if mouse.column > #vim.api.nvim_get_current_line() then return end
+  local can_follow = #vim.lsp.get_clients { bufnr = 0, method = "textDocument/definition" } > 0
+  if can_follow then require("user.code_places").show "definition" end
+end
+
+-- Also called for one server after it was installed: files that are already open get it too
+local function start(name)
+  local server = M.servers[name]
+  if vim.fn.executable(server.command) == 0 then return end
+  if server.needs_node and vim.fn.executable "node" == 0 then return end
+  vim.lsp.enable(name)
+end
+
+function M.setup()
+  vim.api.nvim_create_autocmd("LspAttach", {
+    group = vim.api.nvim_create_augroup("user_language_servers", { clear = true }),
+    callback = set_keys,
+  })
+  for name, server in pairs(M.servers) do
+    if server.config then vim.lsp.config(name, server.config) end
+    start(name)
+  end
+end
+
+-- Installs the missing servers with Mason. The installed ones keep their version; :Mason updates them.
+function M.install_missing()
+  local registry = require "mason-registry"
+  local missing = {}
+  for name, server in pairs(M.servers) do
+    local can_install = not server.needs_node or vim.fn.executable "npm" == 1
+    if can_install and vim.fn.executable(server.command) == 0 then missing[name] = server end
+  end
+  if vim.tbl_isempty(missing) then return end
+  registry.refresh(function()
+    for name, server in pairs(missing) do
+      local found, package = pcall(registry.get_package, server.package)
+      if found and not package:is_installing() then
+        vim.notify("Installing " .. server.package)
+        package:install({}, function(success)
+          vim.schedule(function()
+            if success then return start(name) end
+            vim.notify("Could not install " .. server.package .. ", see :Mason", vim.log.levels.WARN)
+          end)
+        end)
+      end
+    end
+  end)
+end
+
+return M

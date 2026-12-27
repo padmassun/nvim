@@ -43,6 +43,9 @@ local groups = {
   OkMsg = { fg = ui.green },
   FloatShadow = { bg = "#000000", blend = 60 },
   FloatShadowThrough = { bg = "#000000", blend = 100 },
+  -- Extra cursors (Q). Neovim's own color for them is the yellow of the cursor's trail.
+  MCursor = { fg = ui.dark_background, bg = ui.purple },
+  MCursorVisual = { fg = ui.dark_background, bg = ui.purple },
   Question = { fg = ui.green },
 }
 

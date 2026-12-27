@@ -3,7 +3,7 @@
 
 local M = {}
 
-local marks = vim.api.nvim_create_namespace "user_file_list"
+local panels = require "user.panels"
 
 local PREVIEW_LINES = 5000
 local PREVIEW_BYTES = 2 * 1024 * 1024
@@ -172,47 +172,6 @@ local function find_layout(pinned_count)
   return layout
 end
 
--- Colors of other groups without their background, which is meant for other places
-local function set_colors()
-  for name, group in pairs {
-    UserFilesNumber = "LineNr",
-    UserFilesCurrent = "CursorLineNr",
-    UserFilesUnsaved = "DiagnosticWarn",
-    UserFilesHint = "Comment",
-    UserFilesActive = "MatchParen",
-  } do
-    local color = vim.api.nvim_get_hl(0, { name = group, link = false })
-    vim.api.nvim_set_hl(0, name, { fg = color.fg, bold = color.bold })
-  end
-end
-
-local function show_window(name, place, options)
-  local config = vim.tbl_extend("error", { relative = "editor", border = "single" }, place, options)
-  local part = ui[name]
-  if part then
-    vim.api.nvim_win_set_config(part.window, config)
-    return
-  end
-  local buffer = vim.api.nvim_create_buf(false, true)
-  vim.bo[buffer].bufhidden = "wipe"
-  config.style = "minimal"
-  local window = vim.api.nvim_open_win(buffer, false, config)
-  vim.wo[window].wrap = false
-  ui[name] = { window = window, buffer = buffer }
-end
-
--- Starts with "…" when it is too long, because the end of a path says the most. Also returns how many characters are gone.
-local function shorten(text, width)
-  local length, removed = vim.fn.strchars(text), 0
-  if vim.api.nvim_strwidth(text) <= width then return text, 0 end
-  local rest = text
-  while removed < length and vim.api.nvim_strwidth(rest) >= width do
-    removed = removed + 1
-    rest = vim.fn.strcharpart(text, removed)
-  end
-  return "…" .. rest, removed - 1
-end
-
 local function draw_panel(name, width, empty_text)
   local buffer = ui[name].buffer
   local lines, highlights = {}, {}
@@ -223,17 +182,15 @@ local function draw_panel(name, width, empty_text)
       local icon, icon_color = require("mini.icons").get("file", row.path or "")
       local number = row.place and ("%2d  "):format(row.place) or " "
       local before = number .. icon .. "  "
-      local text, removed = shorten(row.name, width - vim.api.nvim_strwidth(before) - 3)
+      local text, removed = panels.shorten(row.name, width - vim.api.nvim_strwidth(before) - 3)
       local is_unsaved = row.info and row.info.changed == 1
       table.insert(lines, before .. text .. (is_unsaved and "  ●" or ""))
       row.line = #lines
 
-      add_highlight(0, #number, "UserFilesNumber")
+      add_highlight(0, #number, "PanelNumber")
       add_highlight(#number, #number + #icon, icon_color)
-      if row.info and row.info.bufnr == ui.current_file then
-        add_highlight(#before, #before + #text, "UserFilesCurrent")
-      end
-      if is_unsaved then add_highlight(#before + #text, #lines[#lines], "UserFilesUnsaved") end
+      if row.info and row.info.bufnr == ui.current_file then add_highlight(#before, #before + #text, "PanelCurrent") end
+      if is_unsaved then add_highlight(#before + #text, #lines[#lines], "PanelUnsaved") end
       for _, position in ipairs(row.positions or {}) do
         local place = position - removed
         if place >= (removed > 0 and 1 or 0) then
@@ -245,17 +202,10 @@ local function draw_panel(name, width, empty_text)
   end
   if #lines == 0 then
     table.insert(lines, " " .. empty_text)
-    add_highlight(0, #lines[1], "UserFilesHint")
+    add_highlight(0, #lines[1], "PanelHint")
   end
 
-  vim.bo[buffer].modifiable = true
-  vim.api.nvim_buf_set_lines(buffer, 0, -1, false, lines)
-  vim.bo[buffer].modifiable = false
-  vim.api.nvim_buf_clear_namespace(buffer, marks, 0, -1)
-  for _, highlight in ipairs(highlights) do
-    local line, first, last, group = unpack(highlight)
-    vim.api.nvim_buf_set_extmark(buffer, marks, line, first, { end_col = last, hl_group = group })
-  end
+  panels.set_lines(buffer, lines, highlights)
 end
 
 -- A copy of the text, because showing the file itself would count as using it, and change the order of the files
@@ -283,8 +233,7 @@ local function draw_preview()
     if row.place then line = pins():get(row.place).context.row end
   end
 
-  vim.treesitter.stop(buffer)
-  vim.bo[buffer].syntax = ""
+  panels.color_code(buffer, nil)
   vim.bo[buffer].modifiable = true
   vim.api.nvim_buf_set_lines(buffer, 0, -1, false, message and { "", "  " .. message } or lines)
   vim.bo[buffer].modifiable = false
@@ -294,12 +243,8 @@ local function draw_preview()
   if message then return end
 
   if is_loaded then vim.bo[buffer].tabstop = vim.bo[bufnr].tabstop end
-  -- Only the colors: setting 'filetype' would also start a language server
   local filetype = is_loaded and vim.bo[bufnr].filetype or vim.filetype.match { filename = row.path, contents = lines }
-  if filetype and filetype ~= "" then
-    local language = vim.treesitter.language.get_lang(filetype) or filetype
-    if not pcall(vim.treesitter.start, buffer, language) then vim.bo[buffer].syntax = filetype end
-  end
+  panels.color_code(buffer, filetype)
   vim.api.nvim_win_set_cursor(window, { math.max(1, math.min(line, #lines)), 0 })
   vim.api.nvim_win_call(window, function() vim.cmd "normal! zz" end)
 end
@@ -315,7 +260,7 @@ local function show_selection()
     local window = ui[name].window
     local is_active = name == panel
     vim.wo[window].cursorline = is_active and row ~= nil
-    vim.wo[window].winhighlight = is_active and "FloatBorder:UserFilesActive" or ""
+    vim.wo[window].winhighlight = is_active and "FloatBorder:PanelActive" or ""
     vim.api.nvim_win_set_cursor(window, { is_active and row and row.line or 1, 0 })
   end
   if not is_searching() then vim.api.nvim_set_current_win(ui[panel].window) end
@@ -332,10 +277,10 @@ local function draw(wanted)
     vim.api.nvim_win_close(ui.preview.window, true)
     ui.preview = nil
   end
-  show_window("search", layout.search, { title = " Search (/) " })
-  show_window("pinned", layout.pinned, { title = " Pinned " })
-  show_window("open", layout.open, { title = " Open ", footer = " ? keys " })
-  if layout.preview then show_window("preview", layout.preview, {}) end
+  panels.show(ui, "search", layout.search, { title = " Search (/) " })
+  panels.show(ui, "pinned", layout.pinned, { title = " Pinned " })
+  panels.show(ui, "open", layout.open, { title = " Open ", footer = " ? keys " })
+  if layout.preview then panels.show(ui, "preview", layout.preview, {}) end
 
   draw_panel("pinned", layout.pinned.width, ui.query == "" and "a pins a file from Open" or "no match")
   draw_panel("open", layout.open.width, ui.query == "" and "no other files" or "no match")
@@ -508,71 +453,19 @@ local search_keys = {
 }
 
 local general_keys = {
-  { "Space h h", "Show this window (also Space f b)" },
-  { "Space h a", "Pin the current file" },
-  { "Space 1 to 4", "Open a pinned file" },
+  { { "Space h h" }, "Show this window (also Space f b)" },
+  { { "Space h a" }, "Pin the current file" },
+  { { "Space 1 to 4" }, "Open a pinned file" },
 }
 
 show_keys = function()
-  local lines = {}
-  local function add(names, description) table.insert(lines, ("  %-14s%s"):format(names, description)) end
-  local function add_keys(title, keys)
-    table.insert(lines, " " .. title)
-    for _, key in ipairs(keys) do
-      add(key[4] or key[1][1], key[2])
-      if key[2] == "Open the file" then add("1 to 4", "Open that pinned file") end
-    end
-  end
-  add_keys("In the panels", panel_keys)
-  add_keys("While you type a search", search_keys)
-  table.insert(lines, " Anywhere")
-  for _, key in ipairs(general_keys) do
-    add(key[1], key[2])
-  end
-
-  local buffer = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(buffer, 0, -1, false, lines)
-  for number, line in ipairs(lines) do
-    local is_title = line:find "^ %S" ~= nil
-    vim.api.nvim_buf_set_extmark(buffer, marks, number - 1, 0, {
-      end_col = is_title and #line or math.min(#line, 16),
-      hl_group = is_title and "Title" or "Special",
-    })
-  end
-  vim.bo[buffer].modifiable = false
-  vim.bo[buffer].bufhidden = "wipe"
-  local width, height = math.min(52, vim.o.columns - 2), math.min(#lines, vim.o.lines - 4)
-  local window = vim.api.nvim_open_win(buffer, false, {
-    relative = "editor",
-    width = width,
-    height = height,
-    row = math.max(0, math.floor((vim.o.lines - height) / 2) - 1),
-    col = math.max(0, math.floor((vim.o.columns - width) / 2) - 1),
-    style = "minimal",
-    border = "single",
-    title = " Keys ",
-    zindex = 60, -- above the other windows
-  })
-  ui.help = { window = window, buffer = buffer }
-  vim.api.nvim_set_current_win(window)
-  local function hide()
-    ui.help = nil
-    show_selection()
-    vim.api.nvim_win_close(window, true)
-  end
-  for _, key in ipairs { "?", "q", "<Esc>" } do
-    vim.keymap.set("n", key, hide, { buffer = buffer, nowait = true, desc = "Back to the files" })
-  end
-end
-
-local function set_keys(name, mode, keys)
-  for _, key in ipairs(keys) do
-    for _, lhs in ipairs(key[1]) do
-      -- Not at once for the keys after Space, which are longer
-      local options = { buffer = ui[name].buffer, nowait = not lhs:find "^<Leader>", desc = key[2] }
-      vim.keymap.set(mode, lhs, key[3], options)
-    end
-  end
+  local own_keys = vim.list_slice(panel_keys)
+  table.insert(own_keys, 2, { { "1 to 4" }, "Open that pinned file" })
+  panels.show_keys(ui, {
+    { "In the panels", own_keys },
+    { "While you type a search", search_keys },
+    { "Anywhere", general_keys },
+  }, show_selection)
 end
 
 ---------------------------------------------------------------- open
@@ -668,12 +561,12 @@ function M.toggle()
     vim.notify "No files are open or pinned"
     return
   end
-  set_colors()
+  panels.set_colors()
   draw { bufnr = current_file }
 
   vim.b[ui.search.buffer].completion = false
   for _, name in ipairs { "pinned", "open" } do
-    set_keys(name, "n", panel_keys)
+    panels.set_keys(ui[name].buffer, "n", panel_keys)
     for place = 1, 4 do
       vim.keymap.set("n", tostring(place), function()
         close(true)
@@ -681,7 +574,7 @@ function M.toggle()
       end, { buffer = ui[name].buffer, nowait = true, desc = "Open pinned file " .. place })
     end
   end
-  set_keys("search", { "n", "i" }, search_keys)
+  panels.set_keys(ui.search.buffer, { "n", "i" }, search_keys)
   watch()
 end
 

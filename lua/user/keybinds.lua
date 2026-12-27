@@ -36,7 +36,22 @@ end, { desc = "Close file" })
 keymap("n", "<Leader>q", "<Cmd>confirm quit<CR>", { desc = "Close window" })
 keymap("n", "<Leader>Q", "<Cmd>confirm quitall<CR>", { desc = "Quit Neovim" })
 
-keymap("n", "<Esc>", "<Cmd>nohlsearch<CR><Esc>", { desc = "Clear search highlights" })
+-- Extra cursors come from Neovim's Q. Its own key to remove them, Ctrl+L, goes to the right window here.
+keymap("n", "<Esc>", function()
+  vim.cmd.nohlsearch()
+  vim.api.nvim_buf_clear_namespace(0, vim.api.nvim_create_namespace "nvim.multicursor", 0, -1)
+  return "<Esc>"
+end, { expr = true, desc = "Clear search highlights and extra cursors" })
+
+-- Ctrl+click: go to the definition. Without this, Neovim places an extra cursor there.
+keymap(
+  { "n", "x" },
+  "<C-LeftMouse>",
+  "<LeftMouse><Cmd>lua require('user.language_servers').follow_click()<CR>",
+  { desc = "Go to definition" }
+)
+keymap({ "n", "x" }, "<C-LeftDrag>", "<Nop>")
+keymap({ "n", "x" }, "<C-LeftRelease>", "<LeftRelease>")
 
 -- Move selected lines up/down
 keymap("v", "<A-d>", ":m '>+1<CR>gv=gv", { desc = "Move selection down" })

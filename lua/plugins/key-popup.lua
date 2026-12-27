@@ -11,6 +11,7 @@ return {
       { "<Leader>f", group = "Find" },
       { "<Leader>g", group = "Git" },
       { "<Leader>h", group = "Files: pinned and open" },
+      { "<Leader>l", group = "Code", mode = { "n", "x" } },
     },
   },
 }

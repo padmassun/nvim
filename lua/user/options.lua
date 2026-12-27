@@ -47,9 +47,10 @@ vim.opt.fillchars = {
 vim.opt.foldcolumn = "1"
 vim.opt.signcolumn = "yes"
 
--- Left of the code: line number (%l), fold arrow (%C), Git bar and other signs (%s). The space after the number
--- is only there with line numbers on, so that lists and terminals do not get an empty column.
-vim.opt.statuscolumn = "%=%l%{&number || &relativenumber ? ' ' : ''}%C%s"
+-- Left of the code: error (lua/user/diagnostics.lua), line number (%l), fold arrow (%C), Git bar and other signs (%s).
+-- The error and the space after the number are only there with line numbers on, so that lists and terminals do not get
+-- empty columns.
+vim.opt.statuscolumn = "%{%v:lua.require'user.diagnostics'.icon()%}%=%l%{&number || &relativenumber ? ' ' : ''}%C%s"
 
 -- A file opened in a window left over from the dashboard, picker or file tree inherits its
 -- window-local settings, so re-apply the gutter options whenever a normal file is shown

@@ -16,6 +16,7 @@ vim.g.maplocalleader = ","
 
 require "user.options"
 require "user.keybinds"
+require("user.diagnostics").setup()
 vim.cmd.colorscheme "brogrammer"
 
 -- Not lazy.nvim's usual folder and lock file, which the AstroNvim config on the `astrovim` branch uses
