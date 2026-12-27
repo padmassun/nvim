@@ -99,7 +99,7 @@ local function add_answers(layout, options)
   for _, answer in ipairs(answers) do
     local key, word = answer[1], answer[2]:match "^%a+"
     if options[answer[3]] and key == key:lower() and key ~= "r" then -- r is the same as d
-      table.insert(footer, { word:sub(1, 1), "Special" })
+      table.insert(footer, { word:sub(1, 1), "WhichKey" })
       table.insert(footer, { word:sub(2) .. "  " })
     end
   end

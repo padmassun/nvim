@@ -99,19 +99,20 @@ end
 
 -- The help window (?), over the others. sections: { title, keys as above }. When what a key does starts with
 -- the letter of the key, that letter is marked too: a Accept.
+-- The colors are those of the key popup, which-key.
 function M.show_keys(ui, sections, when_hidden)
   local lines, highlights = {}, {}
   for _, section in ipairs(sections) do
     table.insert(lines, " " .. section[1])
-    table.insert(highlights, { #lines - 1, 0, #lines[#lines], "Title" })
+    table.insert(highlights, { #lines - 1, 0, #lines[#lines], "WhichKeyGroup" })
     for _, key in ipairs(section[2]) do
       local name = key[4] or key[1][1]
       table.insert(lines, "  " .. name .. (" "):rep(14 - vim.api.nvim_strwidth(name)) .. key[2])
-      table.insert(highlights, { #lines - 1, 0, 2 + #name, key.highlight or "Special" })
+      table.insert(highlights, { #lines - 1, 0, 2 + #name, key.highlight or "WhichKey" })
       local letter = name:match "^%a%f[%A]"
       if letter and letter:lower() == key[2]:sub(1, 1):lower() then
         local start = #lines[#lines] - #key[2]
-        table.insert(highlights, { #lines - 1, start, start + 1, "Special" })
+        table.insert(highlights, { #lines - 1, start, start + 1, "WhichKey" })
       end
     end
   end
