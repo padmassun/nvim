@@ -486,6 +486,9 @@ function open_diff(change, session, start_at_end)
       }
     end,
     undo = function() M.undo(session) end,
+    close = function()
+      if not has_unsaved_diff() then close_diff_tab() end
+    end,
     -- The accepted change becomes part of the original, so it stays off the list
     accepted = function(lines)
       local file = vim.uv.fs_stat(change.original_file) and io.open(change.original_file, "wb")

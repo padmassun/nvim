@@ -322,6 +322,16 @@ function M.next_window()
   if not focus_list_from_inline() then vim.cmd "wincmd w" end
 end
 
+-- Closes the review. An edit that Claude proposes stays open, because Claude waits for the answer.
+function M.close()
+  local view = view_of_current_window()
+  if view and view.close then
+    view.close()
+  elseif view then
+    notify "Claude waits for your answer: a accepts a change, d rejects it"
+  end
+end
+
 -- Single keys that only work inside a diff view. M.detach removes them again.
 local view_keys = {
   n = { function() M.jump(1) end, "Next change" },
@@ -332,6 +342,7 @@ local view_keys = {
   d = { M.reject_change, "Reject this change" },
   r = { M.reject_change, "Reject this change" },
   u = { M.undo, "Undo the last answer" },
+  q = { M.close, "Close the review" },
   t = { M.toggle_layout, "Toggle side by side / line by line" },
   f = { M.toggle_fold, "Fold or unfold unchanged lines" },
   ["<C-l>"] = { M.move_right, "Window on the right, or the list of files" },
