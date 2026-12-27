@@ -13,7 +13,7 @@ function M.set_colors()
     PanelCurrent = "CursorLineNr",
     PanelUnsaved = "DiagnosticWarn",
     PanelHint = "Comment",
-    PanelActive = "MatchParen",
+    PanelActive = "CursorLineNr",
   } do
     local color = vim.api.nvim_get_hl(0, { name = group, link = false })
     vim.api.nvim_set_hl(0, name, { fg = color.fg, bold = color.bold })
