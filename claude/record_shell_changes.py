@@ -26,7 +26,8 @@ repository by the rules of a listed folder, and the other folders and files like
 count for each part, so that one large part does not stop the others.
 
 ~/.claude/review-skip-folders names folders that are never compared, for example with logs, one per line: a name
-("logs") for every folder with that name, or a full path ("~/projects/app/var") for only that one.
+("logs") for every folder with that name, or a full path ("~/projects/app/var") for only that one. The full path can
+also be that of a file, for example one with a password: no copy of it is made.
 
 Not covered: files outside the project folder and the listed folders, SKIPPED_FOLDERS, Python environments, log files,
 files over LARGEST_FILE_BYTES, and changes that a background command makes after it was started.
@@ -159,10 +160,11 @@ def scan_listed(folder):
     # Git still lists the files in a skipped folder that were committed
     names, skipped_paths = skip_list()
     names = SKIPPED_FOLDERS | CLUTTER_FOLDERS | names
-    skipped_paths = tuple(os.path.join(path, "") for path in skipped_paths)
+    skipped_folders = tuple(os.path.join(path, "") for path in skipped_paths)
     for path in paths:
         parts = os.path.relpath(path, folder).split(os.sep)
-        if names.intersection(parts[:-1]) or os.path.normcase(path).startswith(skipped_paths):
+        full_path = os.path.normcase(path)
+        if names.intersection(parts[:-1]) or full_path in skipped_paths or full_path.startswith(skipped_folders):
             continue
         if path.endswith(SKIPPED_ENDINGS + CLUTTER_ENDINGS):
             continue
@@ -184,6 +186,7 @@ def scan(project_folder, only_top=False):
     """Returns {path: (size, modified time, changed time)} of all files to watch."""
     files = {}
     total_bytes = 0
+    _, skipped_paths = skip_list()
     folders = [project_folder]
     while folders:
         try:
@@ -199,6 +202,8 @@ def scan(project_folder, only_top=False):
                         folders.append(entry.path)
                     continue
                 if not entry.is_file(follow_symlinks=False) or entry.name.endswith(SKIPPED_ENDINGS):
+                    continue
+                if os.path.normcase(entry.path) in skipped_paths:
                     continue
                 status = entry.stat(follow_symlinks=False)
             except OSError:

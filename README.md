@@ -181,11 +181,13 @@ To also list shell command changes in folders outside the one Claude was started
 ```
 
 To leave out folders with logs or other data, put them in `~/.claude/review-skip-folders`, one per line. A name
-counts for every folder with that name, and a full path only for that one:
+counts for every folder with that name, and a full path only for that one. A full path can also be that of a file, such
+as one with a password, so that no copy of it is kept:
 
 ```
 logs
 ~/projects/shop/var
+~/projects/shop/.env
 ```
 
 This is only about changes by shell commands and the Git changes of `<Leader>ag`. A file that Claude edits with its

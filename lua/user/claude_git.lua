@@ -134,8 +134,10 @@ local function read_list(repo)
     for _, name in ipairs(names) do
       if folder:find("/" .. name .. "/", 1, true) then return true end
     end
+    local file = vim.fs.normalize(repo) .. "/" .. relative
     for _, path in ipairs(paths) do
-      if vim.startswith(vim.fs.normalize(repo) .. folder, vim.fs.normalize(path) .. "/") then return true end
+      path = vim.fs.normalize(path)
+      if file == path or vim.startswith(file, path .. "/") then return true end
     end
     return false
   end
