@@ -7,8 +7,23 @@ if vim.fn.isdirectory(node_folder) == 1 then
   vim.env.PATH = node_folder .. (vim.fn.has "win32" == 1 and ";" or ":") .. vim.env.PATH
 end
 
--- Mason's tools, such as language servers. Last, so that tools installed in another way win.
-vim.env.PATH = vim.env.PATH .. (vim.fn.has "win32" == 1 and ";" or ":") .. vim.fn.stdpath "data" .. "/mason/bin"
+-- Mason's tools, such as language servers. Last, so that tools installed in another way win. But on WSL before the
+-- folders of Windows: looking through those takes so long that Neovim would hang for a second at the start.
+local mason_folder = vim.fn.stdpath "data" .. "/mason/bin"
+if vim.fn.has "win32" == 1 then
+  vim.env.PATH = vim.env.PATH .. ";" .. mason_folder
+else
+  local folders = vim.split(vim.env.PATH, ":")
+  local position = #folders + 1
+  for index, folder in ipairs(folders) do
+    if vim.fn.has "wsl" == 1 and folder:find "^/mnt/%a/" then
+      position = index
+      break
+    end
+  end
+  table.insert(folders, position, mason_folder)
+  vim.env.PATH = table.concat(folders, ":")
+end
 
 -- Must be set before any key that uses <Leader>
 vim.g.mapleader = " "
