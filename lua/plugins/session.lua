@@ -10,7 +10,7 @@ return {
     local session = require "user.session"
     require("resession").setup {
       buf_filter = session.is_saved_file,
-      extensions = { file_order = {} },
+      extensions = { file_order = {}, folds = {} },
       -- The usual ones without 'cmdheight', which would leave empty rows below the status line, and without those of
       -- a diff, which is not restored
       options = {
@@ -24,6 +24,7 @@ return {
         "winfixwidth",
       },
     }
+    require("user.keep_folds").setup_session()
     session.setup()
   end,
 }

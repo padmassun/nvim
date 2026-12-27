@@ -276,7 +276,7 @@ The letter after `<Leader>` says what the keys are for: **a** is for *A*I (Claud
 | `<Leader>c`, `<Leader>q`, `<Leader>Q` | Close the file, the window, Neovim |
 | `gd`, `gy`, `gI`, `<Leader>lR` | Go to the definition, the type, the implementation, all uses |
 | `<Leader>lr`, `<Leader>la`, `K` | Rename with a preview, suggested fixes, documentation |
-| `<Leader>lf`, `Ctrl+Shift+I` | Format the file or the selection. Nothing is formatted on save |
+| `<Leader>lf`, `Ctrl+Shift+I` | Format the file or the selection. Closed folds stay closed. Nothing is formatted on save |
 | `<Leader>tt` | Show or hide a terminal. `Esc` or `jk` leaves typing mode |
 | `Ctrl+B`, `<Leader>tc` | Save and run the Python file, or copy the command that runs it |
 | `]g`, `[g`, `<Leader>gp`, `<Leader>gr` | Next and previous Git change, preview it, undo it |
@@ -297,6 +297,8 @@ Some things happen by themselves (`lua/user/conveniences.lua`, and one file for 
 - Brackets, quotes and HTML tags are closed while you type.
 - Each indent level has a line in its own color, brighter for the block with the cursor.
 - A file opens at the line where you left it, and saving creates missing folders.
+- Closed folds are closed again after a restart in the same folder, also when lines were added or removed in the meantime.
+- Markdown files over 0.5 MB have simpler colors and no folds, and are not rendered, because they made Neovim freeze.
 - The colors of a search go away when you do something else.
 
 **To change a key or its description, edit only `lua/user/keybinds.lua`.** What is in there wins over the keys of the

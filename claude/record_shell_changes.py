@@ -162,7 +162,7 @@ def scan_listed(folder):
     names = SKIPPED_FOLDERS | CLUTTER_FOLDERS | names
     skipped_folders = tuple(os.path.join(path, "") for path in skipped_paths)
     for path in paths:
-        parts = os.path.relpath(path, folder).split(os.sep)
+        parts = path[len(folder) :].split(os.sep)  # os.path.relpath is slow for thousands of files
         full_path = os.path.normcase(path)
         if names.intersection(parts[:-1]) or full_path in skipped_paths or full_path.startswith(skipped_folders):
             continue

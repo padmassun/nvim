@@ -15,6 +15,7 @@ return {
   lazy = false,
   build = ":TSUpdate",
   config = function()
+    require("user.large_files").setup()
     local treesitter = require "nvim-treesitter"
     -- Not the usual folder, which the `astrovim` branch uses
     treesitter.setup { install_dir = vim.fn.stdpath "data" .. "/treesitter-own" }

@@ -451,6 +451,9 @@ function open_diff(change, session, start_at_end)
   local line_break = vim.bo.fileformat == "dos" and "\r\n" or "\n"
   local original = (change.original or ""):gsub("\r\n", "\n")
   local original_lines = vim.split((original:gsub("\n$", "")), "\n", { plain = true })
+  -- A diff shows the whole text. This also has to be off before the split: with it on, Neovim asks treesitter line by line
+  -- what is hidden, which can freeze it for minutes in a Markdown file of 25000 lines.
+  vim.wo[0][0].conceallevel = 0
   vim.cmd.diffthis()
 
   vim.cmd "leftabove vsplit"

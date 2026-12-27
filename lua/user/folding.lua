@@ -93,6 +93,7 @@ end
 -- The stock treesitter call raises UfoFallbackException when the buffer has no parser; we let
 -- it propagate so ufo then uses the next provider in the list ("indent").
 function M.get_folds(bufnr)
+  if require("user.large_files").is_too_large(bufnr) then return {} end
   local ranges = require("ufo.provider.treesitter").getFolds(bufnr)
   if vim.bo[bufnr].filetype == "python" then ranges = split_multiline_python_headers(bufnr, ranges) end
   return ranges

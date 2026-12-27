@@ -39,4 +39,8 @@ return {
       stylua = { range_args = false },
     },
   },
+  config = function(_, opts)
+    require("conform").setup(opts)
+    require("user.keep_folds").setup_formatting()
+  end,
 }
