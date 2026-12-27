@@ -21,6 +21,11 @@ keymap("n", "<S-Tab>", function()
   vim.api.nvim_set_current_win(windows[(current + 1) % #windows + 1])
 end, { desc = "Go to next window" })
 
+-- A letter on each other window, and the one you press takes you there
+for _, keys in ipairs { "<Leader>w", "<C-w><Space>" } do
+  keymap("n", keys, function() require "user.choose_window"() end, { desc = "Choose a window by letter" })
+end
+
 -- Save with Ctrl + s (stays in insert mode)
 keymap("i", "<C-s>", "<C-o>:w<CR>", { desc = "Save file" })
 keymap("n", "<C-s>", ":w<CR>", { desc = "Save file" })
@@ -106,7 +111,7 @@ vim.api.nvim_create_autocmd("TermOpen", {
     keymap("t", "<C-j>", [[<Cmd>wincmd j<CR>]], { buffer = 0, desc = "Go to window below" })
     keymap("t", "<C-k>", [[<Cmd>wincmd k<CR>]], { buffer = 0, desc = "Go to window above" })
     keymap("t", "<C-l>", [[<Cmd>wincmd l<CR>]], { buffer = 0, desc = "Go to right window" })
-    keymap("t", "<C-w>", [[<C-\><C-n><C-w>]], { buffer = 0, desc = "Window commands" })
+    keymap("t", "<C-w>", [[<C-\><C-n><C-w>]], { buffer = 0, remap = true, desc = "Window commands" })
   end,
 })
 

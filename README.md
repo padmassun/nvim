@@ -261,6 +261,7 @@ also works after `g`, `z`, `[`, `]` and `Ctrl+W`. `<Leader>` below is `Space`.
 | `<Leader>e`, `<Leader>o` | Show or hide the file tree, go there and back. In it, `p` pins or unpins a file, `y` or `x` and then `v` copies or moves one. A pin and a book at the right show that a file is pinned and open, and a folder has a pin when a pinned file is in it |
 | `Alt+,`, `Alt+.` | Previous, next open file |
 | `Ctrl+H/J/K/L`, `Shift+Tab` | Go to the window in that direction, to the next window |
+| `<Leader>w` or `Ctrl+W` `Space`, `w` in the file tree | Show a letter on each window, to go to one, or to open the file in one |
 | `Ctrl+S` | Save |
 | `<Leader>c`, `<Leader>q`, `<Leader>Q` | Close the file, the window, Neovim |
 | `gd`, `gy`, `gI`, `<Leader>lR` | Go to the definition, the type, the implementation, all uses |
