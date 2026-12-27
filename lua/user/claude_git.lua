@@ -1,12 +1,16 @@
 -- Git changes in the review list (<Leader>ag). Used by claude_review.lua.
 --
 -- While they are included, the review lists the unstaged and untracked files of the repository,
--- whoever changed them. Accepting stages, and rejecting only leaves unstaged: nothing here ever
--- writes to a file of the project, or commits.
+-- whoever changed them. There are three answers, and none of them writes to a file of the project, or
+-- commits:
+--   "stage"    accepts the change and stages it
+--   "accept"   leaves it unstaged, and does not list it again until Neovim closes
+--   "reject"   leaves it unstaged. The next review lists it again
 --
 -- For each file, "shown" is the text of the BEFORE side. It starts as the staged version. An answer
--- copies the change into it, so the change disappears from the diff. Only accepting also stages it.
--- When the file changes again later, only what is new since the answers is shown.
+-- copies the change into it, so the change disappears from the diff. "accepted" is the same without the
+-- rejected changes, and the next review starts with it. When the file changes again later, only what is
+-- new since the answers is shown.
 
 local M = {}
 
@@ -17,13 +21,14 @@ local LIST_IS_VALID_MS = 1000 -- one key press asks for the list several times
 
 local text_diff = vim.text and vim.text.diff or vim.diff
 
-local answered = {} -- by path: { shown, done }, for files with answers in this review. done is the
--- stamp_of() the file when nothing was left to answer.
+local answered = {} -- by path: { shown, accepted, object, done }, for files with answers. accepted is nil
+-- when no change was accepted without staging it, and object is what was staged at that time. done is
+-- the stamp_of() the file when nothing was left to answer.
 local answers = {} -- the undo steps, the last one at the end
 local last_group = 0
 local cached -- { repo, time, changes }
 
--- Set by claude_review.lua. Claude's own records of a file that is staged completely are accepted as
+-- Set by claude_review.lua. Claude's own records of a file that is accepted completely are accepted as
 -- well. Returns a function that puts them back.
 M.accept_records = function()
   return function() end
@@ -222,11 +227,26 @@ function M.hunks(before, after)
   )
 end
 
+-- What was accepted without staging it counts only while Git lists the file with the same staged version.
+-- After a commit or "git restore", for example, it would be compared with the wrong text.
+local function forget_outdated_answers(repo, changes)
+  local listed = {}
+  for _, change in ipairs(changes) do
+    listed[change.path] = change
+  end
+  for path, state in pairs(answered) do
+    local change = listed[path]
+    local is_outdated = not change or change.object ~= state.object
+    if state.accepted and vim.fs.relpath(repo, path) and is_outdated then answered[path] = nil end
+  end
+end
+
 -- The files that are left to answer. Their text is not read yet, see M.load.
 function M.changes(repo)
   if not cached or cached.repo ~= repo or vim.uv.now() - cached.time > LIST_IS_VALID_MS then
     local changes = read_list(repo)
     cached = { repo = repo, time = vim.uv.now(), changes = changes }
+    forget_outdated_answers(repo, changes)
   end
   local changes = {}
   for _, change in ipairs(cached.changes) do
@@ -234,11 +254,16 @@ function M.changes(repo)
     if not state then
       table.insert(changes, change)
     elseif state.done ~= stamp_of(change.path) then
-      local added, removed = 0, 0
-      for _, hunk in ipairs(M.hunks(state.shown, read_file(change.path))) do
-        added, removed = added + hunk.after.count, removed + hunk.before.count
+      local current = read_file(change.path)
+      if current == state.shown then -- only saved again
+        state.done = stamp_of(change.path)
+      else
+        local added, removed = 0, 0
+        for _, hunk in ipairs(M.hunks(state.shown, current)) do
+          added, removed = added + hunk.after.count, removed + hunk.before.count
+        end
+        table.insert(changes, vim.tbl_extend("force", change, { added = added, removed = removed }))
       end
-      table.insert(changes, vim.tbl_extend("force", change, { added = added, removed = removed }))
     end
   end
   return changes
@@ -254,6 +279,7 @@ end
 function M.load(change)
   local state = answered[change.path]
   change.staged = staged_text(change)
+  change.accepted = state and state.accepted
   change.original = state and state.shown or change.staged
   change.current = read_file(change.path)
   return change
@@ -263,7 +289,18 @@ end
 
 -- For a newly opened review: what was rejected is shown again
 function M.reset()
-  answered, cached = {}, nil
+  cached = nil
+  for path, state in pairs(answered) do
+    local has_rejected = state.shown ~= state.accepted
+    answered[path] = state.accepted
+        and {
+          shown = state.accepted,
+          accepted = state.accepted,
+          object = state.object,
+          done = not has_rejected and state.done,
+        }
+      or nil
+  end
 end
 
 function M.new_group()
@@ -282,8 +319,9 @@ local function set_index_entry(change, mode, object)
   return git(change.repo, { "update-index", "--add", "--cacheinfo", mode .. "," .. object .. "," .. change.relative })
 end
 
--- Runs one answer and remembers how to undo it. stage() is nil for a rejection, else it returns nil
--- and the reason when it failed.
+-- Runs one answer and remembers how to undo it. stage() is only for "stage", and returns nil and the
+-- reason when it failed.
+-- options: { kind, group, line, and for answered: shown, accepted, done }
 local function answer(change, options, stage)
   local state = answered[change.path]
   local step = {
@@ -291,7 +329,7 @@ local function answer(change, options, stage)
     change = change,
     line = options.line or 1,
     group = options.group or M.new_group(),
-    accepted = stage ~= nil,
+    kind = options.kind,
     state = state and vim.deepcopy(state),
   }
   if stage then
@@ -308,11 +346,23 @@ local function answer(change, options, stage)
     end
     change.mode, change.object = index_entry(change)
     step.staged_object = change.object
-    local is_left = git(change.repo, { "status", "--porcelain", "-z", "--", change.relative }) or "??"
-    if is_left == "" or is_left:sub(2, 2) == " " then step.put_records_back = M.accept_records(change.path) end
+  end
+  if options.kind ~= "reject" then
+    local is_all_accepted = options.accepted == (read_file(change.path) or "")
+    if stage and not is_all_accepted then
+      local is_left = git(change.repo, { "status", "--porcelain", "-z", "--", change.relative }) or "??"
+      is_all_accepted = is_left == "" or is_left:sub(2, 2) == " "
+    end
+    if is_all_accepted then step.put_records_back = M.accept_records(change.path) end
   end
   -- A completely staged file needs no memory: Git does not list it until it changes again
-  answered[change.path] = options.shown and { shown = options.shown, done = options.done and stamp_of(change.path) }
+  answered[change.path] = options.shown
+    and {
+      shown = options.shown,
+      accepted = options.accepted,
+      object = change.object,
+      done = options.done and stamp_of(change.path),
+    }
   table.insert(answers, step)
   return true
 end
@@ -321,13 +371,26 @@ end
 function M.stage_file(change, group, line)
   return answer(
     change,
-    { group = group, line = line },
+    { kind = "stage", group = group, line = line },
     function() return git(change.repo, { "add", "--all", "--", change.relative }) end
   )
 end
 
+-- The same without staging it
+function M.accept_file(change, group)
+  local text = read_file(change.path) or ""
+  return answer(change, { kind = "accept", group = group, shown = text, accepted = text, done = true })
+end
+
 function M.leave_file(change, group)
-  return answer(change, { group = group, shown = read_file(change.path) or "", done = true })
+  local state = answered[change.path]
+  return answer(change, {
+    kind = "reject",
+    group = group,
+    shown = read_file(change.path) or "",
+    accepted = state and state.accepted,
+    done = true,
+  })
 end
 
 local function lines_of(text)
@@ -353,33 +416,46 @@ local function copy_hunk(to, from, hunk)
   return table.concat(result)
 end
 
--- The same hunk in the staged text, which does not have the rejected changes of "original". Its lines
--- on the AFTER side are the same.
-local function hunk_in_staged_text(change, hunk)
-  if change.staged == change.original then return hunk end
-  for _, found in ipairs(M.hunks(change.staged, change.current)) do
+-- The same hunk in another text, which does not have all answered changes of "original". Its lines on the
+-- AFTER side are the same. Returns nil when it is one hunk there with an answered change next to it.
+local function hunk_in(text, change, hunk)
+  if text == change.original then return hunk end
+  for _, found in ipairs(M.hunks(text, change.current)) do
     if vim.deep_equal(found.after, hunk.after) then return found end
   end
 end
 
--- One change of a loaded file. The last one of a file without rejected ones stages the file itself, so
--- that the permissions and the end of the file are right too. Returns true when it was answered.
-function M.answer_hunk(change, hunk, accept, is_last)
+-- One change of a loaded file. kind is "stage", "accept" or "reject". Staging the last one of a file where
+-- all others are staged stages the file itself, so that the permissions and the end of the file are right
+-- too. Returns true when it was answered.
+function M.answer_hunk(change, hunk, kind, is_last)
   if read_file(change.path) ~= change.current then
     warn(change.relative .. ": the file changed in the meantime. Open the review again.")
     return false
   end
-  local shown = copy_hunk(change.original or "", change.current, hunk)
-  local options = { line = math.max(hunk.after.first, 1), shown = shown, done = is_last }
+  local shown = is_last and change.current or copy_hunk(change.original or "", change.current, hunk)
+  local accepted = change.accepted
+  if kind == "accept" or (kind == "stage" and accepted) then
+    local text = accepted or change.staged
+    local found = hunk_in(text, change, hunk)
+    if found then
+      accepted = text == change.original and shown or copy_hunk(text or "", change.current, found)
+    elseif kind == "accept" then
+      warn "This change is too close to a denied one to accept it alone. Undo that, or accept the whole file."
+      return false
+    end
+  end
+  local options =
+    { kind = kind, line = math.max(hunk.after.first, 1), shown = shown, accepted = accepted, done = is_last }
   local ok
-  if not accept then
+  if kind ~= "stage" then
     ok = answer(change, options)
   elseif is_last and change.staged == change.original then
     ok = M.stage_file(change, nil, options.line)
   else
-    local staged_hunk = hunk_in_staged_text(change, hunk)
+    local staged_hunk = hunk_in(change.staged, change, hunk)
     if not staged_hunk then
-      warn "This change is too close to a rejected one to stage it alone. Undo that, or stage the whole file."
+      warn "This change is too close to one that is not staged. Undo that, or stage the whole file."
       return false
     end
     local staged = copy_hunk(change.staged or "", change.current, staged_hunk)
@@ -393,20 +469,22 @@ function M.answer_hunk(change, hunk, accept, is_last)
     end)
     if ok then change.staged = staged end
   end
-  if ok then change.original = shown end
+  if ok then
+    change.original, change.accepted = shown, accepted
+  end
   return ok
 end
 
 -- ---------------------------------------------------------------- undo
 
 local function undo_step(step)
-  if step.accepted then
+  if step.kind == "stage" then
     local _, object = index_entry(step.change)
     if object ~= step.staged_object then return false, "something else staged this file after it" end
     local ok, reason = set_index_entry(step.change, step.mode, step.object)
     if not ok then return false, reason end
-    if step.put_records_back then step.put_records_back() end
   end
+  if step.put_records_back then step.put_records_back() end
   answered[step.path] = step.state
   return true
 end
@@ -431,7 +509,7 @@ function M.undo()
   cached = nil
   if #undone == 0 then return nil end
   local what = #undone == 1 and undone[1].change.relative or #undone .. " files"
-  notify(("Undid: %s %s"):format(last.accepted and "stage" or "reject", what))
+  notify(("Undid: %s %s"):format(last.kind == "reject" and "deny" or last.kind, what))
   return undone
 end
 

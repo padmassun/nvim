@@ -13,7 +13,8 @@
 --   reject()            optional: handles a rejection itself when it returns true
 --   rejected()          optional: runs after a change was put back on the AFTER side
 --   finish()            runs when no changes are left
---   answer(change, accept, is_last)  optional: replaces the steps above. It gives the answer itself, and
+--   answer(change, kind, is_last)  optional, for Git changes: replaces the steps above. kind is "accept",
+--                       "stage" (accept and stage) or "reject". It gives the answer itself, and
 --                       returns "change" when that worked, "file" when it was for the whole file, or nil.
 --                       The change then disappears from the diff, also a rejected one.
 --   open_other_file(direction, start_at_end)  optional: opens the next (1) or previous (-1)
@@ -164,10 +165,15 @@ local function go_to_remaining_change(view)
   go_to(view, changes[1])
 end
 
-local function answer_change(accept)
+-- kind: "accept", "stage" or "reject"
+local function answer_change(kind)
   local view = view_of_current_window()
   if not view then
     notify "Open a diff first"
+    return
+  end
+  if kind == "stage" and not view.answer then
+    notify "s stages Git changes, which are not included. a accepts the change."
     return
   end
   if view.may_change and not view.may_change() then return end
@@ -175,7 +181,7 @@ local function answer_change(accept)
   if not change then return end
 
   if view.answer then
-    local answered = view.answer(change, accept, change_count == 1)
+    local answered = view.answer(change, kind, change_count == 1)
     if answered == "file" then
       view.finish()
     elseif answered then
@@ -187,6 +193,7 @@ local function answer_change(accept)
     return
   end
 
+  local accept = kind == "accept"
   local function before_answer()
     if view.before_answer then view.before_answer(accept, first_line(change.after)) end
   end
@@ -211,8 +218,9 @@ local function answer_change(accept)
   go_to_remaining_change(view)
 end
 
-function M.accept_change() answer_change(true) end
-function M.reject_change() answer_change(false) end
+function M.accept_change() answer_change "accept" end
+function M.stage_change() answer_change "stage" end
+function M.reject_change() answer_change "reject" end
 
 inline_view.follow_wrap(view_of_current_window, changes_of)
 
@@ -328,9 +336,11 @@ function M.close()
   if view and view.close then
     view.close()
   elseif view then
-    notify "Claude waits for your answer: a accepts a change, d rejects it"
+    notify "Claude waits for your answer: a accepts a change, d denies it"
   end
 end
+
+local show_keys
 
 -- Single keys that only work inside a diff view. M.detach removes them again.
 local view_keys = {
@@ -339,15 +349,34 @@ local view_keys = {
   N = { function() M.jump_to_file(1) end, "Next file" },
   B = { function() M.jump_to_file(-1) end, "Previous file" },
   a = { M.accept_change, "Accept this change" },
-  d = { M.reject_change, "Reject this change" },
-  r = { M.reject_change, "Reject this change" },
+  s = { M.stage_change, "Stage and accept this change" },
+  d = { M.reject_change, "Deny this change" },
+  r = { M.reject_change, "Reject this change, the same as d" },
   u = { M.undo, "Undo the last answer" },
   q = { M.close, "Close the review" },
   t = { M.toggle_layout, "Toggle side by side / line by line" },
   f = { M.toggle_fold, "Fold or unfold unchanged lines" },
+  ["?"] = { function() show_keys() end, "Show the keys" },
   ["<C-l>"] = { M.move_right, "Window on the right, or the list of files" },
   ["<S-Tab>"] = { M.next_window, "Next window, or the list of files" },
 }
+
+show_keys = function()
+  local view = view_of_current_window()
+  if not view then return end
+  local function described(keys)
+    return vim.tbl_map(function(key) return { { key }, view_keys[key][2] } end, keys)
+  end
+  local window = vim.api.nvim_get_current_win()
+  require("user.panels").set_colors()
+  require("user.panels").show_keys({}, {
+    { "This change", described(view.answer and { "a", "s", "d", "r", "u" } or { "a", "d", "r", "u" }) },
+    { "Go to", described { "n", "b", "N", "B" } },
+    { "View", described { "t", "f", "q" } },
+  }, function()
+    if vim.api.nvim_win_is_valid(window) then vim.api.nvim_set_current_win(window) end
+  end)
+end
 
 function M.map_keys(bufnr)
   for key, mapping in pairs(view_keys) do

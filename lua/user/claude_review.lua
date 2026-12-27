@@ -183,8 +183,8 @@ local function forget(change)
   forget_later_records(change)
 end
 
--- Staging a whole file also accepts what Claude recorded of it. Not in the history, because the undo of
--- the staging puts the records back.
+-- Accepting a whole file as a Git change also accepts what Claude recorded of it. Not in the history,
+-- because the undo of that answer puts the records back.
 function claude_git.accept_records(path)
   local removed = {}
   for name in vim.fs.dir(cache_folder) do
@@ -210,10 +210,10 @@ function claude_git.accept_records(path)
   end
 end
 
--- Accepts a whole file, for Git changes by staging it. Returns true when that worked. Files with the same
--- group are undone together.
-local function keep(change, group)
-  if change.git then return claude_git.stage_file(change, group) end
+-- Accepts a whole file. With stage, which is only for Git changes, it is staged too. Returns true when that
+-- worked. Files with the same group are undone together.
+local function keep(change, group, stage)
+  if change.git then return (stage and claude_git.stage_file or claude_git.accept_file)(change, group) end
   local before = history.state_of(change.path, change.record_file)
   forget(change)
   history.save {
@@ -375,51 +375,56 @@ local function after_sidebar_answer(session)
 end
 
 local function sidebar_actions(session)
-  local function accept(change)
+  local function accept(change, stage)
     if not change or has_unsaved_diff() then return end
-    if keep(change) then after_sidebar_answer(session) end
+    if keep(change, nil, stage) then after_sidebar_answer(session) end
+  end
+  local function accept_all(stage)
+    if not has_unsaved_diff() and keep_all(session, stage) then close_diff_tab() end
   end
   local function reject(change)
     if not change or has_unsaved_diff() then return end
     if restore(change) then after_sidebar_answer(session) end
   end
-  return {
+  local function reject_all()
+    if not has_unsaved_diff() and restore_all(session) then after_sidebar_answer(session) end
+  end
+  local actions = {
     ["<CR>"] = {
       function(change)
         if not change then return end
         if change.status == "deleted" then
-          notify("This file no longer exists. Press " .. (change.git and "a to stage that." or "r to restore it."))
+          notify(
+            "This file no longer exists. Press "
+              .. (change.git and "a to accept that, s to stage it." or "r to restore it.")
+          )
           return
         end
         if has_unsaved_diff() then return end
         close_diff_tab()
         open_diff(change, session)
       end,
-      "open the diff",
+      "Open the diff",
     },
-    a = { accept, "accept the file" },
-    r = { reject, "reject the file" },
-    d = { reject, "reject the file" },
-    A = {
-      function()
-        if not has_unsaved_diff() and keep_all(session) then close_diff_tab() end
-      end,
-      "accept all files",
-    },
-    D = {
-      function()
-        if not has_unsaved_diff() and restore_all(session) then after_sidebar_answer(session) end
-      end,
-      "reject all files",
-    },
-    u = { function() M.undo(session) end, "undo the last answer" },
+    a = { function(change) accept(change) end, "Accept the file" },
+    d = { reject, "Deny the file" },
+    r = { reject, "Reject the file, the same as d" },
+    A = { function() accept_all() end, "Accept all files" },
+    D = { reject_all, "Deny all files" },
+    R = { reject_all, "Reject all files, the same as D" },
+    u = { function() M.undo(session) end, "Undo the last answer" },
     q = {
       function()
         if not has_unsaved_diff() then close_diff_tab() end
       end,
-      "close the review",
+      "Close the review",
     },
   }
+  if session.git then
+    actions.s = { function(change) accept(change, true) end, "Stage and accept the file" }
+    actions.S = { function() accept_all(true) end, "Stage and accept all files" }
+  end
+  return actions
 end
 
 -- Original on the left, current file on the right, in a new tab.
@@ -531,13 +536,13 @@ function open_diff(change, session, start_at_end)
     end,
   }
   if change.git then
-    view.answer = function(hunk, accept, is_last)
+    view.answer = function(hunk, kind, is_last)
       -- An empty BEFORE side has nothing to divide the change by
       if (change.original or "") == "" then
-        local answer_file = accept and keep or restore
-        return answer_file(change) and "file" or nil
+        if kind == "reject" then return restore(change) and "file" or nil end
+        return keep(change, nil, kind == "stage") and "file" or nil
       end
-      if not claude_git.answer_hunk(change, hunk, accept, is_last) then return nil end
+      if not claude_git.answer_hunk(change, hunk, kind, is_last) then return nil end
       sidebar.refresh()
       return "change"
     end
@@ -555,7 +560,7 @@ function open_diff(change, session, start_at_end)
     diff_view.go_to_first_change(view)
   end
   if change.git and change.original and #claude_git.hunks(change.original, change.current) == 0 then
-    notify "Only the line endings or the permissions differ. <Leader>aa stages the file."
+    notify "Only the line endings or the permissions differ. s in the list stages the file."
   end
   return view
 end
@@ -565,16 +570,21 @@ local function diff_text(change)
   return text_diff(change.original or "", change.current or "", { ctxlen = 3 })
 end
 
--- Returns true when the user confirmed
-function keep_all(session)
+-- Returns true when the user confirmed. stage is only for Git changes.
+function keep_all(session, stage)
   local changes = changed_files(session)
-  local question = (session.git and "Stage all changes in %d files?" or "Keep all changes in %d files?"):format(
-    #changes
-  )
+  local question = (
+    not session.git and "Keep all changes in %d files?"
+    or stage and "Stage and accept all changes in %d files?"
+    or "Accept all changes in %d files, without staging them?"
+  ):format(#changes)
   if #changes == 0 or vim.fn.confirm(question, "&Yes\n&No", 2) ~= 1 then return false end
   local group = session.git and claude_git.new_group() or history.new_group()
-  local kept = vim.tbl_filter(function(change) return keep(change, group) end, changes)
-  notify((session.git and "Staged %d of %d files" or "Kept the changes in %d of %d files"):format(#kept, #changes))
+  local kept = vim.tbl_filter(function(change) return keep(change, group, stage) end, changes)
+  local message = not session.git and "Kept the changes in %d of %d files"
+    or stage and "Staged %d of %d files"
+    or "Accepted %d of %d files, not staged"
+  notify(message:format(#kept, #changes))
   return true
 end
 
@@ -626,9 +636,9 @@ local function undo_answers(entries)
     local entry = undone[1]
     local what = entry.whole_file and vim.fn.fnamemodify(entry.path, ":~:.")
       or ("%s line %d"):format(vim.fn.fnamemodify(entry.path, ":~:."), entry.line)
-    notify(("Undid: %s %s"):format(entry.accepted and "accept" or "reject", what))
+    notify(("Undid: %s %s"):format(entry.accepted and "accept" or "deny", what))
   elseif #undone > 1 then
-    notify(("Undid: %s %d files"):format(undone[1].accepted and "accept" or "reject", #undone))
+    notify(("Undid: %s %d files"):format(undone[1].accepted and "accept" or "deny", #undone))
   end
   return undone
 end
@@ -710,15 +720,20 @@ function show_session(session)
     diff = function(item) return diff_text(session.git and claude_git.load(item.change) or item.change) end,
     open = function(item, close)
       if item.status == "deleted" then
-        notify("This file no longer exists. Press " .. (session.git and "a to stage that." or "d to restore it."))
+        notify(
+          "This file no longer exists. Press "
+            .. (session.git and "a to accept that, s to stage it." or "d to restore it.")
+        )
         return
       end
       close()
       vim.schedule(function() open_diff(item.change, session) end)
     end,
     accept = function(item) keep(item.change) end,
+    stage = session.git and function(item) keep(item.change, nil, true) end,
     reject = function(item) restore(item.change) end,
     accept_all = function() keep_all(session) end,
+    stage_all = session.git and function() keep_all(session, true) end,
     reject_all = function() restore_all(session) end,
     undo = function() undo_last_group(session) end,
     when_empty = notify_all_reviewed,
@@ -753,7 +768,7 @@ function M.show_changes()
     if #changed_files(git) > 0 then
       show_session(git)
     else
-      notify "Everything in this repository is staged or committed (Git changes are included)"
+      notify "Everything in this repository is staged, committed or accepted (Git changes are included)"
     end
     return
   end
@@ -867,7 +882,7 @@ local function answer_current(accept)
           return
         end
         if not keep(change) then return end
-        notify((change.git and "Staged " or "Kept ") .. vim.fn.fnamemodify(path, ":~:."))
+        notify((change.git and "Accepted, not staged: " or "Kept ") .. vim.fn.fnamemodify(path, ":~:."))
       elseif not restore(change) then
         return
       end
@@ -875,7 +890,9 @@ local function answer_current(accept)
       return
     end
   end
-  notify(session and session.git and "Nothing is unstaged in this file" or "Claude has no open changes in this file")
+  notify(
+    session and session.git and "Nothing is left to review in this file" or "Claude has no open changes in this file"
+  )
 end
 
 -- Every proposed edit, or without any, every file of the review list
@@ -1030,7 +1047,7 @@ function M.show_history()
   end
   close_diff_tab() -- an undo from the history would make it out of date
   if #answers_of() == 0 then
-    notify "You have not accepted or rejected anything in this folder yet"
+    notify "You have not accepted or denied anything in this folder yet"
     return
   end
   require("user.answer_list").open {
@@ -1038,7 +1055,7 @@ function M.show_history()
     items = function()
       return vim.tbl_map(function(entry)
         local name = vim.fn.fnamemodify(entry.path, ":~:.")
-        local answer = entry.undone and "undone" or entry.accepted and "accepted" or "rejected"
+        local answer = entry.undone and "undone" or entry.accepted and "accepted" or "denied"
         local place = entry.whole_file and " (whole file)" or ":" .. entry.line
         return {
           text = answer .. " " .. name .. place,
@@ -1050,7 +1067,7 @@ function M.show_history()
       end, answers_of())
     end,
     format = function(item)
-      local highlight = { accepted = "Added", rejected = "Removed", undone = "Comment" }
+      local highlight = { accepted = "Added", denied = "Removed", undone = "Comment" }
       return {
         { os.date("%d %b %H:%M  ", item.entry.time), "Comment" },
         { ("%-9s "):format(item.answer), highlight[item.answer] },

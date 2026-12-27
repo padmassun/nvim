@@ -87,21 +87,23 @@ function M.open(options)
   end
 
   sidebar = { buffer = buffer, window = window, path = options.path, list = options.list }
-  local help = {}
   for key, action in pairs(options.actions) do
-    table.insert(help, ("%-5s %s"):format(key, action[2]))
     vim.keymap.set("n", key, function()
       local item = sidebar.items[vim.api.nvim_win_get_cursor(0)[1]]
       action[1](item and item.change)
     end, { buffer = buffer, nowait = true, desc = action[2] })
   end
-  table.sort(help)
-  vim.keymap.set(
-    "n",
-    "?",
-    function() vim.notify(table.concat(help, "\n"), vim.log.levels.INFO, { title = "Claude changes" }) end,
-    { buffer = buffer, nowait = true, desc = "Show the keys" }
-  )
+  vim.keymap.set("n", "?", function()
+    local keys = {}
+    for _, key in ipairs { "a", "s", "d", "r", "A", "S", "D", "R", "u", "<CR>", "q" } do
+      local action = options.actions[key]
+      if action then table.insert(keys, { { key }, action[2], nil, key == "<CR>" and "Enter" or nil }) end
+    end
+    require("user.panels").set_colors()
+    require("user.panels").show_keys({}, { { "Files", keys } }, function()
+      if vim.api.nvim_win_is_valid(window) then vim.api.nvim_set_current_win(window) end
+    end)
+  end, { buffer = buffer, nowait = true, desc = "Show the keys" })
 
   M.refresh()
   vim.cmd "wincmd =" -- the two sides get the same width again

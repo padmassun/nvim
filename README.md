@@ -307,7 +307,7 @@ projects, or in the project itself when there are no others beside it, and goes 
 | `Ctrl+G` | Show or hide the main Claude. Without tmux: the Claude of this Neovim |
 | `<Leader>aG` | A Claude for only this project |
 | `<Leader>as` | Add the change under the cursor, the line or the selection to its prompt. You write the question and send it |
-| `<Leader>al` | List the files that Claude changed in this project, to accept (`a`) or reject (`d`) them. `Enter` opens the full diff, where you answer single changes. With several sessions you choose one, or all merged |
+| `<Leader>al` | List the files that Claude changed in this project, to accept (`a`) or deny (`d` or `r`) them. `Enter` opens the full diff, where you answer single changes. `?` shows the keys in both. With several sessions you choose one, or all merged |
 | `<Leader>ah` | Your answers so far. `u` takes one back |
 | `<Leader>ag` | Also review Git changes that Claude did not make |
 
@@ -320,11 +320,14 @@ unstaged and new files of the repository, and the answers have another meaning:
 
 | | `GIT: OFF` | `GIT: INCLUDED` |
 |---|---|---|
-| Accept (`a`) | Keeps the change | Stages the change |
-| Reject (`d`) | Puts the original text back in the file | Leaves it unstaged. The file does not change |
+| Accept (`a`, all: `A`) | Keeps the change | Leaves it unstaged, and does not list it again until you close Neovim |
+| Stage and accept (`s`, all: `S`) | | Stages the change |
+| Deny or reject (`d` or `r`, all: `D` or `R`) | Puts the original text back in the file | Leaves it unstaged. The file does not change |
 | Undo (`u`) | Takes back the last answer | Takes back the last answer, also in what is staged |
 
-What you rejected is listed again when you open the review the next time. Nothing is committed.
+What you denied is listed again when you open the review the next time. What you accepted is listed again when those
+lines change, or when the staged version of the file changes outside the review, for example by a commit. `<Leader>aa` and
+`<Leader>aA` accept without staging. In the list, `s` stages the whole file. Nothing is committed.
 
 ### From VS Code
 

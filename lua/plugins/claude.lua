@@ -120,7 +120,7 @@ return {
     { "<Leader>ad", review "deny_current", desc = "Deny current file" },
     { "<Leader>aD", review "deny_all", desc = "Deny all changes" },
     { "<Leader>ay", diff_view "accept_change", desc = "Accept this change" },
-    { "<Leader>an", diff_view "reject_change", desc = "Reject this change" },
+    { "<Leader>an", diff_view "reject_change", desc = "Deny this change" },
     { "<Leader>at", diff_view "toggle_layout", desc = "Side by side / line by line" },
     { "<Leader>au", review "undo", desc = "Undo last answer" },
     { "<Leader>ah", review "show_history", desc = "History of your answers" },

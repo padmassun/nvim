@@ -13,8 +13,8 @@
 --   preview      function(item) that returns { text, ft, line }
 --   draw         function(item, buffer, window), to fill the preview itself
 --
---   accept, reject, undo          functions(item, close) for a, d and u
---   accept_all, reject_all        functions(item, close) for A and D
+--   accept, stage, reject, undo        functions(item, close) for a, s, d or r, and u
+--   accept_all, stage_all, reject_all  functions(item, close) for A, S, and D or R
 --   enter        what Enter does, for the help (?). Without it: "Open it"
 --   keys         more keys, or other ones for the above: { key, what it does, function(item, close), in_search = true,
 --                label = "..." }. With in_search, the key also works while you type a search. The label is its name in
@@ -36,9 +36,13 @@ local diff_marks = vim.api.nvim_create_namespace "user_answer_list_diff"
 
 local answers = {
   { "a", "Accept", "accept" },
-  { "d", "Reject", "reject" },
+  { "s", "Stage and accept", "stage" },
+  { "d", "Deny", "reject" },
+  { "r", "Reject, the same as d", "reject" },
   { "A", "Accept all", "accept_all" },
-  { "D", "Reject all", "reject_all" },
+  { "S", "Stage and accept all", "stage_all" },
+  { "D", "Deny all", "reject_all" },
+  { "R", "Reject all, the same as D", "reject_all" },
   { "u", "Undo", "undo" },
 }
 
@@ -87,6 +91,27 @@ function M.show_keys(picker)
       vim.cmd.stopinsert() -- the search field starts typing when it gets the cursor
     end)
   end)
+end
+
+-- The bottom line of the list: "Accept  Stage  Deny  Undo  ? keys", with the key marked in each word
+local function add_answers(layout, options)
+  local footer = { { " " } }
+  for _, answer in ipairs(answers) do
+    local key, word = answer[1], answer[2]:match "^%a+"
+    if options[answer[3]] and key == key:lower() and key ~= "r" then -- r is the same as d
+      table.insert(footer, { word:sub(1, 1), "Special" })
+      table.insert(footer, { word:sub(2) .. "  " })
+    end
+  end
+  if #footer == 1 then return end
+  table.insert(footer, { "? keys " })
+  local function add_to_list(box)
+    if box.win == "list" then box.footer = footer end
+    for _, part in ipairs(box) do
+      add_to_list(part)
+    end
+  end
+  add_to_list(layout.layout)
 end
 
 local function show_diff(context, text)
@@ -166,6 +191,7 @@ function M.open(options)
 
   return require("snacks").picker.pick {
     title = title(),
+    layout = { config = function(layout) add_answers(layout, options) end },
     finder = options.items,
     format = options.format,
     focus = "list",

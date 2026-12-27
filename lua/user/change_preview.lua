@@ -257,11 +257,13 @@ function M.open(options)
     keep_order = true,
     search_enter = "list", -- so that the end of a search does not change files
     keys = {
-      { "<Space>", "Accept or reject it", answer_item(nil), label = "Space" },
+      { "<Space>", "Accept or deny it", answer_item(nil), label = "Space" },
       { "a", "Accept it", answer_item(true) },
-      { "d", "Reject it", answer_item(false) },
+      { "d", "Deny it", answer_item(false) },
+      { "r", "Reject it, the same as d", answer_item(false) },
       { "A", "Check all places", answer_all(true) },
       { "D", "Uncheck all places", answer_all(false) },
+      { "R", "Reject all places, the same as D", answer_all(false) },
     },
     selected = function(item)
       return selected and item.choice == selected.choice and item.file == selected.file and item.place == selected.place
