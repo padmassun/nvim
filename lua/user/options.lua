@@ -57,7 +57,10 @@ vim.opt.fillchars = {
   diff = "╱", -- In a diff, where the other side has more lines
 }
 
--- Folding (nvim-ufo provides the folds)
+-- Folding (nvim-ufo provides the folds). All folds start open. Set here and not when nvim-ufo loads: by then the windows
+-- of a restored session exist already, and would keep their folds closed.
+vim.opt.foldlevel = 99
+vim.opt.foldlevelstart = 99
 vim.opt.foldcolumn = "1"
 vim.opt.signcolumn = "yes"
 

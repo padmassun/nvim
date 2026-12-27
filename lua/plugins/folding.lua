@@ -25,10 +25,6 @@ return {
     "kevinhwang91/promise-async",
   },
   config = function()
-    vim.o.foldlevelstart = 99
-    vim.o.foldenable = true
-    vim.o.foldlevel = 99
-
     local ufo = require "ufo"
     local folding = require "user.folding"
 
