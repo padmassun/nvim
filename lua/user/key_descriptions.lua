@@ -221,7 +221,6 @@ local clearer = {
     ["<S-Tab>"] = "Previous field",
   },
   s = {
-    ["<C-s>"] = "Show parameters of function",
     ["<Tab>"] = "Next field, or a tab",
     ["<S-Tab>"] = "Previous field",
   },

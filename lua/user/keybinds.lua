@@ -24,6 +24,7 @@ end, { desc = "Go to next window" })
 -- Save with Ctrl + s (stays in insert mode)
 keymap("i", "<C-s>", "<C-o>:w<CR>", { desc = "Save file" })
 keymap("n", "<C-s>", ":w<CR>", { desc = "Save file" })
+keymap({ "x", "s" }, "<C-s>", "<Cmd>w<CR>", { desc = "Save file" }) -- keeps the selection
 
 -- All three ask first when there are unsaved changes
 keymap("n", "<Leader>c", function()
