@@ -30,6 +30,10 @@
 
 local M = {}
 
+local FILE_NAME_LINES = 3 -- that snacks puts above a diff
+
+local diff_marks = vim.api.nvim_create_namespace "user_answer_list_diff"
+
 local answers = {
   { "a", "Accept", "accept" },
   { "d", "Reject", "reject" },
@@ -93,12 +97,26 @@ local function show_diff(context, text)
   end
   -- snacks reads the language for the colors from the path
   local header = ("diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n"):gsub("%%s", function() return item.name end)
-  item.diff = header .. text
-  return show.diff(context)
+
+  -- Without the file name and the boxes that snacks adds: the name is the title of the preview already. Only a line
+  -- between two changed parts.
+  local differ, highlight = require "snacks.picker.util.diff", require("snacks").picker.highlight
+  local block = differ.get_diff(header .. text).blocks[1]
+  local lines = {}
+  local divider = { { ("─"):rep(vim.o.columns), "PanelNumber" } }
+  for index, part in ipairs(block.hunks) do
+    if index > 1 then table.insert(lines, { { col = 0, virt_text = divider, virt_text_win_col = 0 } }) end
+    local file = vim.tbl_extend("force", block, { hunks = { part } })
+    local part_lines = differ.format({ blocks = { file } }, { hunk_header = false })
+    vim.list_extend(lines, part_lines, FILE_NAME_LINES + 1)
+  end
+  highlight.render(context.preview:scratch(), diff_marks, lines)
+  require("snacks").util.wo(context.win, context.picker.opts.previewers.diff.wo)
 end
 
 function M.open(options)
   require "user.claude_inline_view" -- has the colors of the diff
+  require("user.panels").set_colors()
   local function title() return type(options.title) == "function" and options.title() or options.title end
 
   local function select_wanted(picker)
