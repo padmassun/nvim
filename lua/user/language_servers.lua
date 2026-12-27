@@ -12,8 +12,10 @@ local function find_python(root)
     local python = folder .. (is_windows and "/Scripts/python.exe" or "/bin/python")
     if vim.fn.executable(python) == 1 then return python end
   end
-  local python = vim.fn.exepath "python3"
-  return python ~= "" and python or vim.fn.exepath "python"
+  -- On Windows, "python3" can be a placeholder that only opens the Microsoft Store
+  local names = is_windows and { "python", "python3" } or { "python3", "python" }
+  local python = vim.fn.exepath(names[1])
+  return python ~= "" and python or vim.fn.exepath(names[2])
 end
 
 local typescript_settings = {
@@ -110,12 +112,13 @@ M.servers = {
   },
 }
 
--- For lua/plugins/formatting.lua
-local formatters = {
+-- For lua/plugins/formatting.lua, and the program that lua/plugins/treesitter.lua builds the languages with
+local tools = {
   black = { package = "black", command = "black" },
   isort = { package = "isort", command = "isort" },
   prettier = { package = "prettier", command = "prettier", needs_node = true },
   stylua = { package = "stylua", command = "stylua" },
+  ["tree-sitter"] = { package = "tree-sitter-cli", command = "tree-sitter" },
 }
 
 local function show(kind)
@@ -187,11 +190,11 @@ function M.setup()
   end
 end
 
--- Installs the missing servers and formatters with Mason. The installed ones keep their version; :Mason updates them.
+-- Installs the missing servers and tools with Mason. The installed ones keep their version; :Mason updates them.
 function M.install_missing()
   local registry = require "mason-registry"
   local missing = {}
-  for name, server in pairs(vim.tbl_extend("error", M.servers, formatters)) do
+  for name, server in pairs(vim.tbl_extend("error", M.servers, tools)) do
     local can_install = not server.needs_node or vim.fn.executable "npm" == 1
     if can_install and vim.fn.executable(server.command) == 0 then missing[name] = server end
   end
@@ -205,6 +208,7 @@ function M.install_missing()
           vim.schedule(function()
             if success then
               if M.servers[name] then start(name) end
+              vim.api.nvim_exec_autocmds("User", { pattern = "ToolInstalled:" .. name })
               return
             end
             vim.notify("Could not install " .. server.package .. ", see :Mason", vim.log.levels.WARN)

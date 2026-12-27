@@ -18,10 +18,21 @@ return {
     local treesitter = require "nvim-treesitter"
     -- Not the usual folder, which the `astrovim` branch uses
     treesitter.setup { install_dir = vim.fn.stdpath "data" .. "/treesitter-own" }
-    treesitter.install(languages)
+    local group = vim.api.nvim_create_augroup("user_treesitter", { clear = true })
+
+    -- Building them needs this program, which Mason installs at the first start (lua/user/language_servers.lua)
+    if vim.fn.executable "tree-sitter" == 1 then
+      treesitter.install(languages)
+    else
+      vim.api.nvim_create_autocmd("User", {
+        group = group,
+        pattern = "ToolInstalled:tree-sitter",
+        callback = function() treesitter.install(languages) end,
+      })
+    end
 
     vim.api.nvim_create_autocmd("FileType", {
-      group = vim.api.nvim_create_augroup("user_treesitter", { clear = true }),
+      group = group,
       desc = "Color code with treesitter where its language is installed",
       callback = function(event) pcall(vim.treesitter.start, event.buf) end,
     })

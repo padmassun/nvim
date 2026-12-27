@@ -38,6 +38,13 @@ end
 function M.start_reading()
   vim.uv.new_timer():start(2000, 2000, vim.schedule_wrap(function() status = read_status() end))
   vim.api.nvim_create_autocmd("VimLeavePre", { callback = function() os.remove(M.file) end })
+  -- After this Claude is closed, show the shared one again. Later, because Claude may still write the file at its end.
+  vim.api.nvim_create_autocmd("TermClose", {
+    callback = function(event)
+      if not event.match:find "//%d+:%S*claude" then return end -- the program, not its folder
+      vim.defer_fn(function() os.remove(M.file) end, 1000)
+    end,
+  })
 end
 
 return M
