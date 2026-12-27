@@ -249,6 +249,15 @@ local function set_ufo(bufnr, is_on)
   if is_installed and vim.api.nvim_buf_is_valid(bufnr) then (is_on and ufo.attach or ufo.detach)(bufnr) end
 end
 
+-- Rendered Markdown hides a part of the text, and so of the changes. render-markdown leaves windows in diff mode alone,
+-- but this window is not in diff mode.
+local function set_rendered_markdown(bufnr, is_on)
+  local markdown = package.loaded["render-markdown"]
+  if not markdown or not vim.api.nvim_buf_is_valid(bufnr) then return end
+  local is_wanted = is_on and markdown.get() -- not when <Leader>um has turned it off everywhere
+  vim.api.nvim_buf_call(bufnr, function() markdown.set_buf(is_wanted) end)
+end
+
 -- Line by line, the folds are made here. Side by side, Neovim makes them for its diff.
 function M.apply_folds(view, changes)
   if M.is_open(view) then
@@ -352,6 +361,7 @@ local function forget_window(view)
   if view.inline_group then vim.api.nvim_del_augroup_by_id(view.inline_group) end
   view.inline_group, view.inline_window = nil, nil
   set_ufo(view.after_buffer, true)
+  set_rendered_markdown(view.after_buffer, true)
   if vim.api.nvim_buf_is_valid(view.after_buffer) then
     vim.api.nvim_buf_clear_namespace(view.after_buffer, marks, 0, -1)
   end
@@ -386,6 +396,7 @@ function M.open(view, changes_of)
   local window = vim.api.nvim_open_win(view.after_buffer, take_focus, config)
   view.inline_window = window
   set_ufo(view.after_buffer, false)
+  set_rendered_markdown(view.after_buffer, false)
 
   local options = {
     diff = false,

@@ -22,6 +22,13 @@ local function has_auto_pairs()
   return not (auto_pairs and auto_pairs.state.disabled)
 end
 
+local function has_rendered_markdown()
+  local markdown = package.loaded["render-markdown"] -- on, but not loaded before you open a Markdown file
+  return not markdown or markdown.get()
+end
+
+local function set_rendered_markdown(is_on) require("render-markdown").set(is_on) end
+
 local function add_switches()
   local toggle = require("snacks").toggle
   local diagnostics = require "user.diagnostics"
@@ -59,6 +66,7 @@ local function add_switches()
   switch("Error messages ([d]iagnostics)", diagnostics.has_errors, diagnostics.set_errors):map "<Leader>ud"
   switch("Relative line [n]umbers", function() return vim.go.relativenumber end, set_relative_numbers):map "<Leader>un"
   switch("[A]uto-close brackets", has_auto_pairs, set_auto_pairs):map "<Leader>ua"
+  switch("Rendered [m]arkdown", has_rendered_markdown, set_rendered_markdown):map "<Leader>um"
 end
 
 ---@type LazySpec
