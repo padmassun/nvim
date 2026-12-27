@@ -161,6 +161,8 @@ backup before a change, and adds:
   of the project folder in `~/.cache/claude-snapshots`, without files over 2 MB, logs, `.git`, `node_modules`
   and Python environments. It does nothing in folders with more than 50,000 files or 1 GB. In a folder with
   several Git repositories, that limit counts for each of them, and files that Git ignores are left out.
+- The hook `notify.py`: a desktop notification and the terminal bell when Claude is done or waits for an answer
+  (see "Notifications" below).
 - The status line `statusline.py`: model, context and usage limits, in Claude and in Neovim's status line.
 - If not set yet: the dark theme, no spinner tips, and the `acceptEdits` permission mode, in which Claude edits
   files without asking, in every project. Change `DEFAULTS` in `setup_claude.py` if you do not want this.
@@ -193,6 +195,33 @@ When Claude starts in a folder that is not on the first list, `check_folder.py` 
 adds it. Run the setup script again to install this on a computer that was set up earlier.
 
 Both hooks delete copies that were not used for 14 days.
+
+#### Notifications
+
+You get a notification each time Claude finishes a reply, and when it needs a permission or an answer.
+
+| Where | What you get |
+|---|---|
+| Linux | A desktop notification and the terminal bell. Needs `notify-send` (`sudo apt install libnotify-bin`) |
+| WSL and Windows | A Windows notification and the terminal bell. Nothing to install, and no admin rights needed |
+| tmux | `!` on the window, and its name in the notification: `Claude is done: shop (tmux work:2)` |
+
+Without a way to show a desktop notification, for example over SSH or where PowerShell is restricted, only the bell
+is left.
+
+To set it up on a computer that already has this config:
+
+1. Pull the changes, and run the setup script above again.
+2. In a running tmux, load the settings again: `tmux source-file ~/.tmux.conf` (see "tmux" below).
+3. Restart the Claude sessions that do not notify you.
+
+For only the bell, set `CLAUDE_NOTIFY` to `bell` in `~/.claude/settings.json`. For nothing at all, set it to `off`:
+
+```json
+{
+  "env": { "CLAUDE_NOTIFY": "bell" }
+}
+```
 
 #### Private settings
 
