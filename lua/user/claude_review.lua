@@ -290,12 +290,22 @@ local function restore(change)
   return vim.fn.confirm(question, "&Yes\n&No", 2) == 1 and put_original_back(change)
 end
 
+-- The buffer is deleted soon after its window closes. With bufhidden=wipe, Neovim 0.13 crashes: while the
+-- window closes it has no buffer, and render-markdown then calls win_findbuf(), which does not expect that.
 local function open_scratch_buffer(lines, filetype)
   local bufnr = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
-  vim.bo[bufnr].bufhidden = "wipe"
+  vim.bo[bufnr].bufhidden = "hide"
   vim.bo[bufnr].filetype = filetype
   vim.bo[bufnr].modifiable = false
+  vim.api.nvim_create_autocmd("BufHidden", {
+    buffer = bufnr,
+    callback = vim.schedule_wrap(function()
+      if vim.api.nvim_buf_is_valid(bufnr) and #vim.fn.win_findbuf(bufnr) == 0 then
+        vim.api.nvim_buf_delete(bufnr, { force = true })
+      end
+    end),
+  })
   return bufnr
 end
 
@@ -549,10 +559,15 @@ function open_diff(change, session, start_at_end)
     view.finish = function() finish_review_of_file(session, change.path) end
   end
   diff_view.attach(view)
-  vim.api.nvim_create_autocmd("BufWipeout", {
+  -- At once and only one time: the same file can be opened again before the buffer is deleted
+  local is_detached = false
+  vim.api.nvim_create_autocmd({ "BufHidden", "BufWipeout" }, {
     buffer = before_buffer,
-    once = true,
-    callback = function() diff_view.detach(view) end,
+    callback = function()
+      if is_detached then return end
+      is_detached = true
+      diff_view.detach(view)
+    end,
   })
   if start_at_end then
     diff_view.go_to_last_change(view)
