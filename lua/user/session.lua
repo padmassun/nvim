@@ -113,6 +113,9 @@ local function save()
   resession.save(folder, { dir = SESSIONS, notify = false })
 end
 
+-- Whether the files of this Neovim come back at the next start. Not when it was started with a file.
+function M.is_saved() return folder ~= nil end
+
 ---------------------------------------------------------------- setup
 
 function M.setup()

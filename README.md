@@ -278,15 +278,9 @@ Many terminals, such as GNOME Terminal, send `Ctrl+Shift+I` as `Tab`. Use `<Lead
 **To change a key or its description, edit only `lua/user/keybinds.lua`.** What is in there wins over the keys of the
 plugins and of Neovim.
 
-After a change, save the file and load it again:
-
-| What you changed | Command |
-|---|---|
-| Keys, descriptions, options or colors | `:Reload`. A key that you removed stays until the next start |
-| The settings of one plugin, in `lua/plugins/` | `:Lazy reload <plugin>`, such as `:Lazy reload toggleterm.nvim` |
-| Anything else | `:restart!`, which starts Neovim again with the files of the folder |
-
-`:restart!` ends a terminal or a Claude inside Neovim, but not the shared Claude in tmux.
+After a change, save the file and run `:Reload`. It starts Neovim again by itself, so that every change counts, and
+brings your files back. The file tree and terminals are closed. The Claude in tmux keeps running. For one inside Neovim
+it asks first: that one ends, and `Ctrl+G` then continues its last conversation.
 
 ## Working on several projects
 

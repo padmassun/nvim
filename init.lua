@@ -14,44 +14,28 @@ vim.env.PATH = vim.env.PATH .. (vim.fn.has "win32" == 1 and ";" or ":") .. vim.f
 vim.g.mapleader = " "
 vim.g.maplocalleader = ","
 
-local function load_settings(theme)
-  require "user.options"
-  require("user.key_descriptions").setup()
-  require "user.keybinds"
-  require("user.diagnostics").setup()
-  require "user.run_python"
-  vim.cmd.colorscheme(theme)
-end
-load_settings "brogrammer"
+require "user.options"
+require("user.key_descriptions").setup()
+require "user.keybinds"
+require("user.diagnostics").setup()
+require "user.run_python"
+vim.cmd.colorscheme "brogrammer"
 
--- :Reload uses changes in the files above, and in the theme, without a restart. Not those in lua/plugins/ and in code
--- that keeps something while Neovim runs, such as an open review: for these there is :restart!
-local keeps_running = { "claude_", "cursor_trail", "file_list", "language_servers", "session" }
+-- :Reload uses all changes in this config: Neovim starts again by itself, and lua/user/session.lua brings the files
+-- back. The Claude in tmux keeps running. One inside Neovim ends, and Ctrl+G then continues its conversation.
 vim.api.nvim_create_user_command("Reload", function()
-  if vim.bo.buftype ~= "" then
-    vim.notify("Go to a file first, because this also sets the options of the window", vim.log.levels.WARN)
-    return
+  local terminal = package.loaded["claudecode.terminal"]
+  if terminal and terminal.get_active_terminal_bufnr() then
+    local question = "This ends the Claude inside Neovim. Ctrl+G continues its conversation afterwards."
+    if vim.fn.confirm(question, "&Reload\n&Cancel", 2) ~= 1 then return end
   end
-  for name in pairs(package.loaded) do
-    local module = name:match "^user%.(.+)"
-    local is_kept = module and vim.iter(keeps_running):any(function(start) return vim.startswith(module, start) end)
-    if module and not is_kept then package.loaded[name] = nil end
-  end
-  -- The indentation belongs to the file, not to the settings
-  local indentation = {}
-  for _, option in ipairs { "tabstop", "shiftwidth", "softtabstop", "expandtab" } do
-    indentation[option] = vim.bo[option]
-  end
-  local ok, problem = pcall(load_settings, vim.g.colors_name)
-  for option, value in pairs(indentation) do
-    vim.bo[option] = value
-  end
-  if ok then
-    vim.notify "Settings, keys and colors are loaded again"
+  if require("user.session").is_saved() then
+    vim.cmd "confirm restart!"
   else
-    vim.notify("Not everything is loaded again:\n" .. problem, vim.log.levels.ERROR)
+    vim.cmd "Neotree close" -- it would come back as an empty window
+    vim.cmd "confirm restart" -- Neovim itself brings the files back
   end
-end, { desc = "Load the settings, keys and colors again" })
+end, { desc = "Start Neovim again with the changes in this config" })
 
 -- Not lazy.nvim's usual folder and lock file, which the AstroNvim config on the `astrovim` branch uses
 local data_folder = vim.fn.stdpath "data"
