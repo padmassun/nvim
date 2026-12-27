@@ -194,8 +194,6 @@ local clearer = {
     ["]<C-q>"] = "Next file in quickfix list",
     ["[t"] = "Previous match of tag",
     ["]t"] = "Next match of tag",
-    ["[T"] = "First match of tag",
-    ["]T"] = "Last match of tag",
     ["[<C-t>"] = "Previous match of tag, in preview",
     ["]<C-t>"] = "Next match of tag, in preview",
   },

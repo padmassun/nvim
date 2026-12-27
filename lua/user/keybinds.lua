@@ -63,6 +63,17 @@ keymap({ "n", "x" }, "<C-LeftRelease>", "<LeftRelease>", { desc = "End of Ctrl+c
 keymap("v", "<A-d>", ":m '>+1<CR>gv=gv", { desc = "Move selection down" })
 keymap("v", "<A-e>", ":m '<-2<CR>gv=gv", { desc = "Move selection up" })
 
+-- Indent selected lines, and keep them selected to do it again
+keymap("x", "<Tab>", ">gv", { desc = "Indent selection" })
+keymap("x", "<S-Tab>", "<gv", { desc = "Unindent selection" })
+
+-- Like ]d and [d, but only errors, not warnings
+local function go_to_error(direction)
+  return function() vim.diagnostic.jump { count = direction * vim.v.count1, severity = vim.diagnostic.severity.ERROR } end
+end
+keymap("n", "]e", go_to_error(1), { desc = "Next error" })
+keymap("n", "[e", go_to_error(-1), { desc = "Previous error" })
+
 -- Delete without overwriting the last yank, unless a register is named (e.g. "add).
 -- With clipboard=unnamedplus, v:register is "+" when no register was typed.
 local function without_yank(keys)

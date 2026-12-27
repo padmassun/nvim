@@ -12,6 +12,7 @@ local icons = {
 }
 
 local is_typing = false
+local wants_errors, wants_hints = true, true -- the switches <Leader>ud and <Leader>uh
 local worst_by_line = {} -- for each buffer: the most severe error of each line
 
 local function find_worst(buffer)
@@ -26,17 +27,35 @@ end
 -- The first column of 'statuscolumn' (options.lua). Not a sign, because it would hide the Git stripe in its column.
 function M.icon()
   if not vim.wo.number and not vim.wo.relativenumber then return "" end
-  if is_typing or vim.v.virtnum ~= 0 then return " " end
+  if is_typing or not wants_errors or vim.v.virtnum ~= 0 then return " " end
   local worst = worst_by_line[vim.api.nvim_get_current_buf()]
   local icon = worst and icons[worst[vim.v.lnum]]
   return icon and ("%%#%s#%s%%*"):format(icon[2], icon[1]) or " "
 end
 
+local function update()
+  vim.diagnostic.enable(wants_errors and not is_typing)
+  vim.lsp.inlay_hint.enable(wants_hints and not is_typing)
+end
+
 local function set_typing(value)
   if value == is_typing then return end
   is_typing = value
-  vim.diagnostic.enable(not value)
-  vim.lsp.inlay_hint.enable(not value)
+  update()
+end
+
+function M.has_errors() return wants_errors end
+
+function M.set_errors(value)
+  wants_errors = value
+  update()
+end
+
+function M.has_hints() return wants_hints end
+
+function M.set_hints(value)
+  wants_hints = value
+  update()
 end
 
 function M.setup()

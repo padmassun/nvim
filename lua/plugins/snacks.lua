@@ -1,6 +1,6 @@
 -- Small tools that other parts of this config use: the lists and the floating window of Claude, messages that
--- disappear by themselves, the lazygit window, and fast opening of very large files. Everything else in snacks.nvim
--- stays off.
+-- disappear by themselves, the lazygit window, fast opening of very large files, the indent lines, and marking the other
+-- uses of the word under the cursor. Everything else in snacks.nvim stays off.
 
 -- The look of all lists: the search and the list, with the preview beside it or, in a narrow Neovim, below it
 local function list_layout(is_narrow)
@@ -73,6 +73,8 @@ return {
       end,
       desc = "Open lazygit",
     },
+    { "]r", function() require("snacks").words.jump(vim.v.count1) end, desc = "Next use of this word" },
+    { "[r", function() require("snacks").words.jump(-vim.v.count1) end, desc = "Previous use of this word" },
   },
   opts = {
     -- In the colors of the theme. "e" in lazygit opens the file in this Neovim.
@@ -99,5 +101,17 @@ return {
       layout = { preset = function() return vim.o.columns >= 100 and "panels" or "panels_narrow" end },
     },
     notifier = { enabled = true },
+    -- A color for each level, and brighter for the block with the cursor. The colors are in
+    -- lua/user/brogrammer_plugins/snacks.lua.
+    indent = {
+      enabled = true,
+      animate = { enabled = false },
+      indent = { char = "▏", hl = { "SnacksIndent1", "SnacksIndent2", "SnacksIndent3", "SnacksIndent4" } },
+      scope = {
+        char = "▏",
+        hl = { "SnacksIndentScope1", "SnacksIndentScope2", "SnacksIndentScope3", "SnacksIndentScope4" },
+      },
+    },
+    words = { enabled = true },
   },
 }

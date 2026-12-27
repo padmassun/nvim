@@ -19,6 +19,7 @@ require("user.key_descriptions").setup()
 require "user.keybinds"
 require("user.diagnostics").setup()
 require "user.run_python"
+require "user.conveniences"
 vim.cmd.colorscheme "brogrammer"
 
 -- :Reload uses all changes in this config: Neovim starts again by itself, and lua/user/session.lua brings the files

@@ -33,12 +33,13 @@ return {
       padding = { 0, 2 }, -- no empty lines, which would scroll away
     },
     spec = {
-      { "<Leader>a", group = "Claude", mode = { "n", "x" } },
-      { "<Leader>f", group = "Find" },
-      { "<Leader>g", group = "Git" },
-      { "<Leader>h", group = "Files: pinned and open" },
-      { "<Leader>l", group = "Code", mode = { "n", "x" } },
-      { "<Leader>t", group = "Terminal" },
+      { "<Leader>a", group = "[A]I: Claude", mode = { "n", "x" } },
+      { "<Leader>f", group = "[F]ind", mode = { "n", "x" } },
+      { "<Leader>g", group = "[G]it" },
+      { "<Leader>h", group = "[H]arpoon: pinned and open files" },
+      { "<Leader>l", group = "[L]anguage: code", mode = { "n", "x" } },
+      { "<Leader>t", group = "[T]erminal" },
+      { "<Leader>u", group = "[U]I: switches" },
       require("user.key_descriptions").spec(), -- for Neovim's own keys
     },
   },

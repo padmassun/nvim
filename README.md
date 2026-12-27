@@ -252,9 +252,16 @@ under Settings > Profiles > Defaults > Appearance.
 Press `Space` and wait: a list shows the keys that can follow, with what they do. `Ctrl+D` and `Ctrl+U` scroll it. It
 also works after `g`, `z`, `[`, `]` and `Ctrl+W`. `<Leader>` below is `Space`.
 
+The letter after `<Leader>` says what the keys are for: **a** is for *A*I (Claude), **f** for *F*ind, **g** for *G*it,
+**h** for *H*arpoon (pinned files), **l** for *L*anguage (code), **t** for *T*erminal and **u** for *U*I (switches).
+
 | Key | What it does |
 |---|---|
 | `<Leader>ff`, `<Leader>fw` | Open a file, search text in all files |
+| `<Leader>fc`, `<Leader>f` `Enter` | Search the word under the cursor or the selection, open the last search again |
+| `<Leader>fh`, `<Leader>fk`, `<Leader>fu` | Search the help, the keys, the undo history |
+| `<Leader>ls` | List the functions and classes of this file |
+| `<Leader>fT`, `]T`, `[T` | List the comments with `TODO:`, `FIXME:`, `NOTE:` and such, go to the next, previous one |
 | `<Leader>ha`, `<Leader>1` to `4` | Pin this file, go to a pinned file |
 | `<Leader>hh`, `<Leader>fb` | List the pinned and open files. `a` or `p` pins or unpins, `d` closes a file, `J` and `K` move a pinned one |
 | `/`, `Tab`, `?` in that list, in Claude's lists and in the rename preview | Search in it, go to the preview and back, show its keys |
@@ -270,11 +277,24 @@ also works after `g`, `z`, `[`, `]` and `Ctrl+W`. `<Leader>` below is `Space`.
 | `<Leader>tt` | Show or hide a terminal. `Esc` or `jk` leaves typing mode |
 | `Ctrl+B`, `<Leader>tc` | Save and run the Python file, or copy the command that runs it |
 | `]g`, `[g`, `<Leader>gp`, `<Leader>gr` | Next and previous Git change, preview it, undo it |
+| `]r`, `[r` | Next, previous use of the word under the cursor. All of them are marked |
+| `]e`, `[e`, `]d`, `[d` | Next, previous error; with `d` also warnings |
+| `jk` or `jj` | Leave insert mode |
+| `Tab`, `Shift+Tab` on a selection | Indent, unindent it. It stays selected |
+| `q` in help, error lists and `:checkhealth` | Close the window |
+| `<Leader>u` and `w`, `s`, `n`, `g`, `r`, `h`, `d`, `a` | Switch on or off: line wrap, spell check, relative line numbers, indent lines, marked words, type hints, error messages, auto-close brackets |
 | `z1` to `z7`, `zR`, `zM` | Fold one level, open all folds, close all folds |
 
 Deleting with `d`, `D` and `C` does not change what you copied. `x` and `X` cut to the system clipboard.
 
-Many terminals, such as GNOME Terminal, send `Ctrl+Shift+I` as `Tab`. Use `<Leader>lf` there.
+Many terminals, such as GNOME Terminal, send `Ctrl+Shift+I` as `Tab`, which indents a selection. Use `<Leader>lf` there.
+
+Some things happen by themselves (`lua/user/conveniences.lua`, and one file for each plugin in `lua/plugins/`):
+
+- Brackets, quotes and HTML tags are closed while you type.
+- Each indent level has a line in its own color, brighter for the block with the cursor.
+- A file opens at the line where you left it, and saving creates missing folders.
+- The colors of a search go away when you do something else.
 
 **To change a key or its description, edit only `lua/user/keybinds.lua`.** What is in there wins over the keys of the
 plugins and of Neovim.
