@@ -1,11 +1,13 @@
 -- Descriptions for keys that have none, or that only show code such as ":cnext". They change nothing about the keys.
--- lua/plugins/key-popup.lua gives them to which-key. Neovim's own list of its keys is in :help index.
+-- init.lua loads this before keybinds.lua, so the text of every other mapping wins over the one here.
+-- Neovim's own list of its keys is in :help index.
+
+local M = {}
 
 local normal, normal_visual = "n", { "n", "x" }
 local motion = { "n", "x", "o" }
 
--- Neovim's keys that are no mappings, so which-key cannot find them. A mapping with a description wins over these: for
--- example gI goes to the implementation where a language server is running.
+-- Neovim's keys that are no mappings, so which-key cannot find them. For example gI goes to the implementation where a language server is running.
 local built_in = {
   [normal] = {
     -- g
@@ -151,12 +153,11 @@ local built_in = {
   },
 }
 
--- These replace the text of the mapping, or of which-key
+-- Neovim's mappings and those of its plugins
 local clearer = {
   [normal] = {
     ["&"] = "Repeat last :s, with its options",
     ["Y"] = "Copy to end of line",
-    ["K"] = "Documentation of word",
     ["g,"] = "Go to newer change in file",
     ["g;"] = "Go to older change in file",
     ["[d"] = "Previous error or warning",
@@ -226,7 +227,7 @@ local clearer = {
   },
 }
 
-local groups = {
+M.groups = {
   { "<Leader>", group = "Own keys", mode = normal_visual },
   { '"', group = "Registers", mode = "s" },
   { '"+', group = "Clipboard", mode = { "n", "x", "s" } },
@@ -239,14 +240,32 @@ local groups = {
   { "<C-w>g", group = "Tabs and tags", mode = normal_visual },
 }
 
--- In the form that which-key wants
-local spec = groups
-for keys_by_mode, is_built_in in pairs { [built_in] = true, [clearer] = false } do
-  for mode, keys in pairs(keys_by_mode) do
-    for key, description in pairs(keys) do
-      table.insert(spec, { key, desc = description, mode = mode, preset = is_built_in or nil })
+-- For which-key, which uses these only for keys without a text of their own ("preset")
+function M.spec()
+  local spec = vim.deepcopy(M.groups)
+  for _, keys_by_mode in ipairs { built_in, clearer } do
+    for mode, keys in pairs(keys_by_mode) do
+      for key, description in pairs(keys) do
+        table.insert(spec, { key, desc = description, mode = mode, preset = true })
+      end
+    end
+  end
+  return spec
+end
+
+-- Gives Neovim's own mappings, which exist before any config, their new text
+function M.setup()
+  for modes, keys in pairs(clearer) do
+    for _, mode in ipairs(type(modes) == "table" and modes or { modes }) do
+      for key, description in pairs(keys) do
+        local mapping = vim.fn.maparg(key, mode, false, true)
+        if mapping.lhs then
+          mapping.desc = description
+          vim.fn.mapset(mode, false, mapping)
+        end
+      end
     end
   end
 end
 
-return spec
+return M

@@ -124,6 +124,7 @@ end
 
 -- { mode, key, function, what it does, what the server must be able to do }
 local keys = {
+  { "n", "K", vim.lsp.buf.hover, "Documentation of word", "textDocument/hover" },
   { "n", "gd", show "definition", "Go to definition", "textDocument/definition" },
   { "n", "gy", show "type_definition", "Go to the type", "textDocument/typeDefinition" },
   { "n", "gI", show "implementation", "Go to implementation", "textDocument/implementation" },
@@ -145,8 +146,14 @@ local function set_keys(event)
   if not client then return end
   for _, key in ipairs(keys) do
     local mode, lhs, run, description, method = unpack(key)
-    if client:supports_method(method, event.buf) then
-      vim.keymap.set(mode, lhs, function() run() end, { buffer = event.buf, desc = description })
+    for _, one_mode in
+      ipairs(client:supports_method(method, event.buf) and (type(mode) == "table" and mode or { mode }) or {})
+    do
+      -- A key that keybinds.lua uses is not "buffer", and stays as it is
+      local existing = vim.fn.maparg(lhs, one_mode, false, true)
+      if not existing.lhs or existing.buffer == 1 then
+        vim.keymap.set(one_mode, lhs, function() run() end, { buffer = event.buf, desc = description })
+      end
     end
   end
 end

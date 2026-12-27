@@ -15,6 +15,7 @@ vim.g.mapleader = " "
 vim.g.maplocalleader = ","
 
 require "user.options"
+require("user.key_descriptions").setup()
 require "user.keybinds"
 require("user.diagnostics").setup()
 vim.cmd.colorscheme "brogrammer"
@@ -33,6 +34,15 @@ if not vim.uv.fs_stat(lazy_path) then
   end
 end
 vim.opt.rtp:prepend(lazy_path)
+
+-- Plugins set their keys at the start and when they load. The ones in keybinds.lua win, so set them again after that.
+vim.api.nvim_create_autocmd("User", {
+  pattern = { "LazyDone", "LazyLoad" },
+  callback = function()
+    package.loaded["user.keybinds"] = nil
+    require "user.keybinds"
+  end,
+})
 
 require("lazy").setup {
   spec = { { import = "plugins" } },
