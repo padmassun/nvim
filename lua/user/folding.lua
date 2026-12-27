@@ -1,4 +1,4 @@
--- Fold helpers for nvim-ufo (used from lua/plugins/nvim-ufo.lua).
+-- Fold helpers for nvim-ufo (used from lua/plugins/folding.lua).
 --
 -- Two features live here:
 --
@@ -89,7 +89,7 @@ local function split_multiline_python_headers(bufnr, ranges)
   return ranges
 end
 
--- ufo provider function, registered through `provider_selector` in nvim-ufo.lua.
+-- ufo provider function, registered through `provider_selector` in lua/plugins/folding.lua.
 -- The stock treesitter call raises UfoFallbackException when the buffer has no parser; we let
 -- it propagate so ufo then uses the next provider in the list ("indent").
 function M.get_folds(bufnr)
@@ -122,7 +122,7 @@ end
 
 -- Close only the folds at nesting level `level` (1 = outermost), leaving other levels as they
 -- are. ufo's own closeFoldsWith(n) closes everything deeper than n, which is not what we want.
--- Mapped to <leader>1..7 in nvim-ufo.lua.
+-- Mapped to z1..z7 in lua/plugins/folding.lua.
 function M.close_level(level)
   local bufnr = vim.api.nvim_get_current_buf()
   -- Use the same ranges ufo shows; if treesitter is unavailable, mirror ufo's indent fallback

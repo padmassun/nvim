@@ -1,7 +1,7 @@
 -- One Claude for all Neovims in tmux. It runs in a tmux session of its own, so it goes on when Neovim quits,
 -- and Ctrl+G shows it in a popup. terminal/tmux.conf makes Ctrl+G close the popup again.
 --
--- Without tmux, for example on Windows, plugins/claudecode.lua uses the Claude inside Neovim instead.
+-- Without tmux, for example on Windows, lua/plugins/claude.lua uses the Claude inside Neovim instead.
 
 local M = {}
 

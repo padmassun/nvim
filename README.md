@@ -9,24 +9,24 @@ use the [Windows tools](#windows-tools) section instead.
 |---|---|---|
 | Neovim 0.13 | The editor | Yes |
 | git, curl, unzip, tar | Downloading plugins and Mason packages | Yes (Windows: only git) |
-| gcc, make | Building treesitter parsers | Yes (Windows: only gcc) |
+| gcc | Building treesitter parsers (code colors and folds) | Yes |
 | ripgrep (`rg`) | Searching in files (`<Leader>fw`) | Yes |
-| Python 3 with venv and pip | Mason's Python tools (black, isort, debugpy) | Yes |
+| Python 3 with venv and pip | Mason's Python tools (basedpyright, black, isort) | Yes |
 | Node.js 24 or newer | HTML, CSS, JSON and TypeScript language servers, prettier | Yes |
-| djhtml | Correcting the indentation of Django templates on save | Optional |
+| djhtml | Correcting the indentation of Django templates with the format key | Optional |
 | Nerd Font | Icons | Yes |
 | xsel | Sharing the clipboard with the system | Yes (not on Windows) |
 | lazygit | Git window (`<Leader>gg`) | Optional |
 | tmux 3.3 or newer | Several projects side by side, one Claude for all of them (not on Windows) | Optional |
 | Claude Code | AI assistant (`<C-g>`, `<Leader>a`) | Optional |
 
-The language servers and formatters themselves are installed by Mason inside Neovim.
+The language servers, the formatters and tree-sitter are installed by Mason inside Neovim, at the first start.
 
 ### Ubuntu packages
 
 ```sh
 sudo apt update
-sudo apt install git curl unzip tar xz-utils gcc make ripgrep xsel python3 python3-venv python3-pip
+sudo apt install git curl unzip tar xz-utils gcc ripgrep xsel python3 python3-venv python3-pip
 ```
 
 ### Neovim
@@ -247,6 +247,36 @@ Download a font from https://www.nerdfonts.com/font-downloads (for example Ubunt
 install it, and select it in the terminal. On WSL, install it in Windows. In Windows Terminal, select it
 under Settings > Profiles > Defaults > Appearance.
 
+## Keys
+
+Press `Space` and wait: a list shows the keys that can follow, with what they do. `Ctrl+D` and `Ctrl+U` scroll it. It
+also works after `g`, `z`, `[`, `]` and `Ctrl+W`. `<Leader>` below is `Space`.
+
+| Key | What it does |
+|---|---|
+| `<Leader>ff`, `<Leader>fw` | Open a file, search text in all files |
+| `<Leader>ha`, `<Leader>1` to `4` | Pin this file, go to a pinned file |
+| `<Leader>hh` | Show the pinned and open files |
+| `<Leader>e`, `<Leader>o` | Show or hide the file tree, go there and back |
+| `Alt+,`, `Alt+.` | Previous, next open file |
+| `Ctrl+H/J/K/L`, `Shift+Tab` | Go to the window in that direction, to the next window |
+| `Ctrl+S` | Save |
+| `<Leader>c`, `<Leader>q`, `<Leader>Q` | Close the file, the window, Neovim |
+| `gd`, `gy`, `gI`, `<Leader>lR` | Go to the definition, the type, the implementation, all uses |
+| `<Leader>lr`, `<Leader>la`, `K` | Rename, suggested fixes, documentation |
+| `<Leader>lf`, `Ctrl+Shift+I` | Format the file or the selection. Nothing is formatted on save |
+| `<Leader>tt` | Show or hide a terminal. `Esc` or `jk` leaves typing mode |
+| `Ctrl+B`, `<Leader>tc` | Save and run the Python file, or copy the command that runs it |
+| `]g`, `[g`, `<Leader>gp`, `<Leader>gr` | Next and previous Git change, preview it, undo it |
+| `z1` to `z7`, `zR`, `zM` | Fold one level, open all folds, close all folds |
+
+Deleting with `d`, `D` and `C` does not change what you copied. `x` and `X` cut to the system clipboard.
+
+Many terminals, such as GNOME Terminal, send `Ctrl+Shift+I` as `Tab`. Use `<Leader>lf` there.
+
+**To change a key or its description, edit only `lua/user/keybinds.lua`.** What is in there wins over the keys of the
+plugins and of Neovim.
+
 ## Working on several projects
 
 Start Neovim in the project, in its own tmux window (`Ctrl+B c`, then `cd` and `nvim`). It opens with the splits that
@@ -310,7 +340,7 @@ What you rejected is listed again when you open the review the next time. Nothin
 ### Linux
 
 ```sh
-git clone --single-branch -b astrovim https://github.com/padmassun/nvim.git "${XDG_CONFIG_HOME:-$HOME/.config}"/nvim
+git clone --single-branch -b from-scratch https://github.com/padmassun/nvim.git "${XDG_CONFIG_HOME:-$HOME/.config}"/nvim
 ```
 
 ### Windows
@@ -318,23 +348,37 @@ git clone --single-branch -b astrovim https://github.com/padmassun/nvim.git "${X
 CMD:
 
 ```bat
-git clone --single-branch -b astrovim https://github.com/padmassun/nvim.git "%localappdata%\nvim"
+git clone --single-branch -b from-scratch https://github.com/padmassun/nvim.git "%localappdata%\nvim"
 ```
 
 PowerShell:
 
 ```powershell
-git clone --single-branch -b astrovim https://github.com/padmassun/nvim.git "${env:LOCALAPPDATA}\nvim"
+git clone --single-branch -b from-scratch https://github.com/padmassun/nvim.git "${env:LOCALAPPDATA}\nvim"
 ```
 
 ### First start
 
-1. Run `nvim` and wait until all plugins are installed, then quit and start it again.
-2. Run `:Mason` to see whether the language servers and formatters are installed.
+1. Run `nvim` and wait until all plugins are installed. The language servers, formatters and code colors follow, with
+   a message for each tool.
+2. Run `:Mason` to see whether they are all installed, then restart Neovim.
 3. To use Claude Code, run the setup script from the "Claude Code" section above.
 4. Run `:checkhealth` if something does not work. Warnings about the Perl and Ruby providers can be ignored.
 
 ### Updating
 
-Run `git pull` in the config folder, then `:Lazy sync` in Neovim, and restart it. Until the plugins are updated,
-Neovim can start with an error such as `No specs found for module "astrocommunity..."`.
+Run `git pull` in the config folder, then `:Lazy sync` in Neovim, and restart it. `:Mason` updates the language servers
+and formatters: press `U` there.
+
+### Changing from the AstroNvim version
+
+The `astrovim` branch has the earlier version, on AstroNvim. To change a computer that uses it, run this in the config
+folder and start Neovim again:
+
+```sh
+git remote set-branches --add origin from-scratch
+git fetch origin
+git switch from-scratch
+```
+
+Both versions keep their own plugins and sessions, so `git switch astrovim` goes back. They share the tools of Mason.

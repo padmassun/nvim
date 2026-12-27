@@ -111,7 +111,7 @@ vim.api.nvim_create_autocmd("TermOpen", {
 })
 
 -- <Esc>/jk leave terminal mode only in ToggleTerm, so TUIs like the Claude CLI still receive <Esc>.
--- Lazygit also runs in ToggleTerm, but needs <Esc> itself to go back.
+-- A lazygit that you start in ToggleTerm needs <Esc> itself to go back.
 vim.api.nvim_create_autocmd("TermOpen", {
   group = terminal_keymaps_group,
   pattern = "term://*toggleterm#*",

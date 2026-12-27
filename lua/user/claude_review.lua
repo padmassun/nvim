@@ -48,7 +48,7 @@ local function set_inline_title(window, path, text, label)
   set_title(window, title .. (label or claude_git.label(false)))
 end
 
--- AstroNvim puts its own title bar back whenever a file finishes loading
+-- Keeps the titles of a diff when a file finishes loading in its windows
 local function put_diff_titles_back()
   for _, window in ipairs(vim.api.nvim_list_wins()) do
     local title = vim.w[window].claude_diff_title
