@@ -1,4 +1,4 @@
--- Gives the trail of the cursor (lua/plugins/cursor-animation.lua) three colors:
+-- The trail of the cursor (lua/plugins/cursor-animation.lua): only when the window or tab changes, and in three colors:
 --
 --     where it came from                            where it is now
 --     |-- END_PART --|------------------|-- END_PART --|
@@ -7,12 +7,16 @@
 -- The terminal colors the cursor itself, by swapping the colors of the letter and its background. Do not set a color
 -- for it in 'guicursor': GNOME Terminal then stops swapping, and the letter under the cursor is unreadable.
 --
--- smear-cursor.nvim has no setting for this, so its two drawing functions are wrapped here. When an update of the
--- plugin removes them, the trail keeps the plugin's own look, with one color that fades out.
+-- smear-cursor.nvim has no settings for this, so some of its functions are wrapped here. When an update of the plugin
+-- removes them, the trail also appears for long moves in a file, or has one color that fades out.
 
 local M = {}
 
 local END_PART = 0.15 -- of the length of the trail
+
+-- Milliseconds after a window change in which moves still get a trail. The file tree, for example, puts the cursor on the
+-- open file a moment after it opens. Longer than a trail takes, because later events end it.
+local SETTLE_TIME = 400
 
 local STEPS = 40 -- different colors along the trail
 local ATTENUATION_STEPS = 8 -- for cells that the trail covers only partly
@@ -66,7 +70,34 @@ local function group_for(position, coverage, inverted)
   return name
 end
 
+-- A trail only when the cursor goes to another window or tab, not when it moves within a window
+local function limit_to_window_changes()
+  local has_animation, animation = pcall(require, "smear_cursor.animation")
+  if not has_animation or not animation.change_target_position or not animation.jump then return end
+
+  local last_window
+  local changed_at = 0
+  local move_with_trail, jump = animation.change_target_position, animation.jump
+  animation.jump = function(...)
+    last_window = vim.api.nvim_get_current_win() -- also after a mouse click, which gets no trail
+    jump(...)
+  end
+  animation.change_target_position = function(row, column)
+    local window, now = vim.api.nvim_get_current_win(), vim.uv.now()
+    if window ~= last_window then
+      last_window, changed_at = window, now
+    end
+    if now - changed_at < SETTLE_TIME then
+      move_with_trail(row, column)
+    else
+      animation.jump(row, column)
+    end
+  end
+end
+
 function M.setup()
+  limit_to_window_changes()
+
   local has_draw, draw = pcall(require, "smear_cursor.draw")
   local has_config, config = pcall(require, "smear_cursor.config")
   if not has_draw or not has_config or not draw.draw_quad or not draw.draw_character then return end

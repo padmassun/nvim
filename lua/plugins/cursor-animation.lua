@@ -1,4 +1,4 @@
--- The cursor leaves a short trail when it goes to another window or far away, so that you see where it went.
+-- The cursor leaves a short trail when it goes to another window or tab, so that you see where it went.
 -- :SmearCursorToggle switches this off and on.
 
 ---@type LazySpec
@@ -8,7 +8,7 @@ return {
   opts = {
     cursor_color = "SmearCursorTrail", -- of the trail; from lua/user/brogrammer_plugins/smear_cursor.lua
     smear_between_buffers = true, -- also between windows
-    -- Not for small moves
+    -- Not for small moves. Moves within a window get no trail at all, see lua/user/cursor_trail.lua
     smear_between_neighbor_lines = false,
     min_vertical_distance_smear = 5,
     min_horizontal_distance_smear = 20,
@@ -25,6 +25,6 @@ return {
   },
   config = function(_, opts)
     require("smear_cursor").setup(opts)
-    require("user.cursor_trail").setup() -- the colors along the trail
+    require("user.cursor_trail").setup() -- when it appears, and its colors
   end,
 }
