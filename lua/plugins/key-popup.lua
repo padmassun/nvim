@@ -38,6 +38,7 @@ return {
       { "<Leader>g", group = "Git" },
       { "<Leader>h", group = "Files: pinned and open" },
       { "<Leader>l", group = "Code", mode = { "n", "x" } },
+      { "<Leader>t", group = "Terminal" },
       require("user.key_descriptions").spec(), -- for Neovim's own keys
     },
   },

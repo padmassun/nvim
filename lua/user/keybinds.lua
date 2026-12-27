@@ -85,6 +85,10 @@ keymap("n", "X", '"+d', { desc = "Cut {motion} to clipboard" })
 keymap("n", "XX", '"+dd', { desc = "Cut line to clipboard" })
 
 -- Terminal
+keymap("n", "<Leader>tt", "<Cmd>ToggleTerm<CR>", { desc = "Show / hide terminal" })
+keymap("n", "<Leader>tc", "<Cmd>Cppath<CR>", { desc = "Copy command that runs this Python file" })
+keymap("n", "<C-b>", function() require("user.run_python").run() end, { desc = "Run Python file in terminal" })
+
 local terminal_keymaps_group = vim.api.nvim_create_augroup("user_terminal_keymaps", { clear = true })
 
 -- Window movement in every terminal, but not in the floating windows of Claude and lazygit

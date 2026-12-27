@@ -295,13 +295,13 @@ What you rejected is listed again when you open the review the next time. Nothin
 |---|---|
 | `Ctrl+P` | `<Leader>ff` |
 | `Ctrl+Shift+F` | `<Leader>fw` |
-| `Ctrl+Shift+P` | `<Leader>fk` searches the keys. `Space` and waiting shows them |
+| `Ctrl+Shift+P` | `Space` and waiting shows the keys |
 | `Ctrl+B` (side bar) | `<Leader>e`, and `<Leader>o` to go there and back |
 | `F12`, `Shift+F12` | `gd`, `<Leader>lR` |
 | `F2`, `Ctrl+.` | `<Leader>lr`, `<Leader>la` |
-| `Ctrl+/` | `<Leader>/` |
+| `Ctrl+/` | `gcc` for the line, `gc` for a selection |
 | `Ctrl+Tab`, `Ctrl+W` | `Alt+.` and `Alt+,`, `<Leader>c` |
-| `Ctrl+\` | `\|` to the right, `\` below, then `Ctrl+h/j/k/l` to move |
+| `Ctrl+\` | `Ctrl+W v` to the right, `Ctrl+W s` below, then `Ctrl+h/j/k/l` to move |
 | `` Ctrl+` `` | `<Leader>tt` |
 | Source Control | `<Leader>gg`, or `<Leader>ag` and `<Leader>al` |
 

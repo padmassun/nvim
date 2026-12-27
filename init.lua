@@ -18,6 +18,7 @@ require "user.options"
 require("user.key_descriptions").setup()
 require "user.keybinds"
 require("user.diagnostics").setup()
+require "user.run_python"
 vim.cmd.colorscheme "brogrammer"
 
 -- Not lazy.nvim's usual folder and lock file, which the AstroNvim config on the `astrovim` branch uses
