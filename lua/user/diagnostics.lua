@@ -48,6 +48,9 @@ function M.setup()
     float = { source = true },
   }
   vim.lsp.inlay_hint.enable(true)
+  for _, buffer in ipairs(vim.api.nvim_list_bufs()) do -- only has some after :Reload
+    worst_by_line[buffer] = find_worst(buffer)
+  end
 
   local group = vim.api.nvim_create_augroup("user_diagnostics", { clear = true })
   vim.api.nvim_create_autocmd("DiagnosticChanged", {

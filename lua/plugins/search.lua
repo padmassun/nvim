@@ -17,10 +17,10 @@ return {
     picker = {
       sources = {
         -- Open files first, then recent ones, then all others. Only those in the current folder.
-        smart = { filter = { cwd = true } },
+        smart = { title = "Open a file", filter = { cwd = true } },
         -- Files such as .gitignore and .env, but not the .git folder
         files = { hidden = true },
-        grep = { hidden = true },
+        grep = { title = "Search text", hidden = true },
       },
     },
   },

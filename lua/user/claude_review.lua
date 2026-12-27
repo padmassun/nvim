@@ -22,6 +22,7 @@ local sidebar = require "user.claude_sidebar"
 local text_diff = vim.text and vim.text.diff or vim.diff
 
 local close_diff_tab, open_diff, show_session, undo_last_group, keep_all, restore_all -- defined below
+local open_list -- the picker with the changed files, also after it was closed
 local skipped_by_undo = {} -- answers that could not be undone, so that undo goes on with older ones
 
 local function notify(message, level) vim.notify(message, level or vim.log.levels.INFO, { title = "Claude changes" }) end
@@ -425,7 +426,7 @@ end
 -- Starts at the first change, or at the last one with start_at_end. Returns the view.
 function open_diff(change, session, start_at_end)
   if change.status == "deleted" then
-    notify("This file no longer exists. Press R in the list to restore it.", vim.log.levels.WARN)
+    notify("This file no longer exists. Press d in the list to restore it.", vim.log.levels.WARN)
     return
   end
   if change.git then claude_git.load(change) end
@@ -680,99 +681,44 @@ local function show_undone(undone, session)
   if #changed_files(session) > 0 then show_session(session) end
 end
 
+-- The list of changed files. Enter opens the full diff, to answer single changes.
 function show_session(session)
-  -- Only deleted files have no diff to put the list beside, so those are shown in a popup
-  local with_diff = files_with_diff(session)
-  if with_diff[1] then
-    close_diff_tab()
-    open_diff(with_diff[1], session)
-    return
-  end
-
-  local function find_items()
-    return vim.tbl_map(function(change)
-      local name = vim.fn.fnamemodify(change.path, ":~:.")
-      local added, removed = line_counts(change)
-      return {
-        text = name,
-        name = name,
-        added = added,
-        removed = removed,
-        change = change,
-        preview = { text = diff_text(change.git and claude_git.load(change) or change), ft = "diff" },
-      }
-    end, changed_files(session))
-  end
-
-  local function list_title()
-    local count = #changed_files(session)
-    local files_left = count == 1 and "1 file left" or ("%d files left"):format(count)
-    return files_left .. " | a accept | r/d reject | u undo | A/D all"
-  end
-
-  local function refresh(picker)
-    if #changed_files(session) == 0 then
-      picker:close()
-      notify_all_reviewed()
-    else
-      picker.title = list_title()
-      picker:update_titles()
-      picker:find()
-    end
-  end
-
-  require("snacks").picker.pick {
-    title = list_title(),
-    finder = find_items,
-    preview = "preview",
-    focus = "list",
+  close_diff_tab()
+  open_list = require("user.answer_list").open {
+    title = function()
+      local kind = session.git and "Changes" or session.members and "All sessions" or "Claude's changes"
+      return ("%s: %d left, GIT: %s"):format(kind, #changed_files(session), session.git and "INCLUDED" or "OFF")
+    end,
+    items = function()
+      return vim.tbl_map(function(item)
+        item.text = item.name
+        return item
+      end, sidebar_items(session))
+    end,
     format = function(item)
-      local highlight = { new = "Added", changed = "Changed", deleted = "Removed" }
-      local status = item.change.status
+      local letter, highlight = unpack(sidebar.status_letters[item.status])
       return {
-        { ("%-8s "):format(status), highlight[status] },
+        { letter .. " ", highlight },
         { item.name },
         { ("  +%d"):format(item.added), "Added" },
         { (" -%d"):format(item.removed), "Removed" },
       }
     end,
-    confirm = function(picker, item)
-      picker:close()
-      if item then vim.schedule(function() open_diff(item.change, session) end) end
+    diff = function(item) return diff_text(session.git and claude_git.load(item.change) or item.change) end,
+    open = function(item, close)
+      if item.status == "deleted" then
+        notify("This file no longer exists. Press " .. (session.git and "a to stage that." or "d to restore it."))
+        return
+      end
+      close()
+      vim.schedule(function() open_diff(item.change, session) end)
     end,
-    actions = {
-      keep_change = function(picker, item)
-        if not item then return end
-        keep(item.change)
-        refresh(picker)
-      end,
-      keep_all_changes = function(picker)
-        if keep_all(session) then picker:close() end
-      end,
-      restore_all_originals = function(picker)
-        if restore_all(session) then refresh(picker) end
-      end,
-      restore_original = function(picker, item)
-        if item and restore(item.change) then refresh(picker) end
-      end,
-      undo_last_answer = function(picker)
-        if undo_last_group(session) then refresh(picker) end
-      end,
-    },
-    win = {
-      list = {
-        keys = {
-          ["a"] = "keep_change",
-          ["K"] = "keep_change",
-          ["A"] = "keep_all_changes",
-          ["r"] = "restore_original",
-          ["d"] = "restore_original",
-          ["R"] = "restore_original",
-          ["D"] = "restore_all_originals",
-          ["u"] = "undo_last_answer",
-        },
-      },
-    },
+    accept = function(item) keep(item.change) end,
+    reject = function(item) restore(item.change) end,
+    accept_all = function() keep_all(session) end,
+    reject_all = function() restore_all(session) end,
+    undo = function() undo_last_group(session) end,
+    when_empty = notify_all_reviewed,
   }
 end
 
@@ -839,7 +785,10 @@ function M.toggle_git()
   end
   claude_git.included = not claude_git.included
   notify(claude_git.included and "Git changes are included in the review" or "Git changes are off")
-  if vim.t.claude_review then M.show_changes() end
+  local is_list_open = open_list and not open_list.closed
+  if is_list_open then open_list:close() end
+  -- Later, because the list goes back to the window before it when it closes
+  if is_list_open or vim.t.claude_review then vim.schedule(M.show_changes) end
 end
 
 -- The edits that Claude proposed and that wait for an answer, by the plugin's name for the diff
@@ -1081,32 +1030,21 @@ function M.show_history()
     notify "You have not accepted or rejected anything in this folder yet"
     return
   end
-  local function find_items()
-    return vim.tbl_map(function(entry)
-      local name = vim.fn.fnamemodify(entry.path, ":~:.")
-      local answer = entry.undone and "undone" or entry.accepted and "accepted" or "rejected"
-      local place = entry.whole_file and "whole file" or "line " .. entry.line
-      return {
-        text = table.concat({ answer, name, place }, " "),
-        name = name,
-        answer = answer,
-        place = place,
-        entry = entry,
-      }
-    end, answers_of())
-  end
-
-  require("snacks").picker.pick {
-    title = "Your answers | u undo | Enter open file | i search",
-    finder = find_items,
-    focus = "list",
-    matcher = { sort_empty = false },
-    sort = { fields = { "idx" } },
-    -- Only for the selected item, because the list can be long
-    preview = function(context)
-      local item = context.item
-      item.preview = item.preview or { text = history.diff_of(item.entry), ft = "diff" }
-      return require("snacks").picker.preview.preview(context)
+  require("user.answer_list").open {
+    title = "Your answers",
+    items = function()
+      return vim.tbl_map(function(entry)
+        local name = vim.fn.fnamemodify(entry.path, ":~:.")
+        local answer = entry.undone and "undone" or entry.accepted and "accepted" or "rejected"
+        local place = entry.whole_file and " (whole file)" or ":" .. entry.line
+        return {
+          text = answer .. " " .. name .. place,
+          name = name,
+          answer = answer,
+          place = place,
+          entry = entry,
+        }
+      end, answers_of())
     end,
     format = function(item)
       local highlight = { accepted = "Added", rejected = "Removed", undone = "Comment" }
@@ -1114,27 +1052,24 @@ function M.show_history()
         { os.date("%d %b %H:%M  ", item.entry.time), "Comment" },
         { ("%-9s "):format(item.answer), highlight[item.answer] },
         { item.name },
-        { "  " .. item.place, "Comment" },
+        { item.place, "Comment" },
       }
     end,
-    confirm = function(picker, item)
-      picker:close()
-      if not item then return end
+    diff = function(item) return history.diff_of(item.entry) end,
+    open = function(item, close)
       if not vim.uv.fs_stat(item.entry.path) then
         notify "This file no longer exists"
         return
       end
+      close()
       vim.schedule(function()
         vim.cmd.edit(vim.fn.fnameescape(item.entry.path))
         vim.api.nvim_win_set_cursor(0, { math.min(item.entry.line, vim.api.nvim_buf_line_count(0)), 0 })
       end)
     end,
-    actions = {
-      undo_answer = function(picker, item)
-        if item and #undo_answers { item.entry } > 0 then picker:find() end
-      end,
-    },
-    win = { list = { keys = { ["u"] = "undo_answer" } } },
+    undo = function(item)
+      if item then undo_answers { item.entry } end
+    end,
   }
 end
 

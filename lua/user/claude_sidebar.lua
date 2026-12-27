@@ -8,7 +8,7 @@ local marks = vim.api.nvim_create_namespace "user_claude_sidebar"
 
 local sidebar -- the one of the open review: { buffer, window, items, path, list }
 
-local status_letters = { new = { "A", "Added" }, changed = { "M", "Changed" }, deleted = { "D", "Removed" } }
+M.status_letters = { new = { "A", "Added" }, changed = { "M", "Changed" }, deleted = { "D", "Removed" } }
 
 local function is_open()
   return sidebar ~= nil and vim.api.nvim_buf_is_valid(sidebar.buffer) and vim.api.nvim_win_is_valid(sidebar.window)
@@ -20,7 +20,7 @@ function M.refresh()
   sidebar.items = sidebar.list()
   local lines, highlights, current_line = {}, {}, nil
   for index, item in ipairs(sidebar.items) do
-    local letter, highlight = unpack(status_letters[item.status])
+    local letter, highlight = unpack(M.status_letters[item.status])
     local folder = vim.fn.fnamemodify(item.name, ":h")
     local name = vim.fn.fnamemodify(item.name, ":t")
     local start = ("%s %s "):format(item.path == sidebar.path and "▶" or " ", letter)

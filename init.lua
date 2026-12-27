@@ -14,12 +14,44 @@ vim.env.PATH = vim.env.PATH .. (vim.fn.has "win32" == 1 and ";" or ":") .. vim.f
 vim.g.mapleader = " "
 vim.g.maplocalleader = ","
 
-require "user.options"
-require("user.key_descriptions").setup()
-require "user.keybinds"
-require("user.diagnostics").setup()
-require "user.run_python"
-vim.cmd.colorscheme "brogrammer"
+local function load_settings(theme)
+  require "user.options"
+  require("user.key_descriptions").setup()
+  require "user.keybinds"
+  require("user.diagnostics").setup()
+  require "user.run_python"
+  vim.cmd.colorscheme(theme)
+end
+load_settings "brogrammer"
+
+-- :Reload uses changes in the files above, and in the theme, without a restart. Not those in lua/plugins/ and in code
+-- that keeps something while Neovim runs, such as an open review: for these there is :restart!
+local keeps_running = { "claude_", "cursor_trail", "file_list", "language_servers", "session" }
+vim.api.nvim_create_user_command("Reload", function()
+  if vim.bo.buftype ~= "" then
+    vim.notify("Go to a file first, because this also sets the options of the window", vim.log.levels.WARN)
+    return
+  end
+  for name in pairs(package.loaded) do
+    local module = name:match "^user%.(.+)"
+    local is_kept = module and vim.iter(keeps_running):any(function(start) return vim.startswith(module, start) end)
+    if module and not is_kept then package.loaded[name] = nil end
+  end
+  -- The indentation belongs to the file, not to the settings
+  local indentation = {}
+  for _, option in ipairs { "tabstop", "shiftwidth", "softtabstop", "expandtab" } do
+    indentation[option] = vim.bo[option]
+  end
+  local ok, problem = pcall(load_settings, vim.g.colors_name)
+  for option, value in pairs(indentation) do
+    vim.bo[option] = value
+  end
+  if ok then
+    vim.notify "Settings, keys and colors are loaded again"
+  else
+    vim.notify("Not everything is loaded again:\n" .. problem, vim.log.levels.ERROR)
+  end
+end, { desc = "Load the settings, keys and colors again" })
 
 -- Not lazy.nvim's usual folder and lock file, which the AstroNvim config on the `astrovim` branch uses
 local data_folder = vim.fn.stdpath "data"

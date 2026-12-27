@@ -277,6 +277,16 @@ Many terminals, such as GNOME Terminal, send `Ctrl+Shift+I` as `Tab`. Use `<Lead
 **To change a key or its description, edit only `lua/user/keybinds.lua`.** What is in there wins over the keys of the
 plugins and of Neovim.
 
+After a change, save the file and load it again:
+
+| What you changed | Command |
+|---|---|
+| Keys, descriptions, options or colors | `:Reload`. A key that you removed stays until the next start |
+| The settings of one plugin, in `lua/plugins/` | `:Lazy reload <plugin>`, such as `:Lazy reload toggleterm.nvim` |
+| Anything else | `:restart!`, which starts Neovim again with the files of the folder |
+
+`:restart!` ends a terminal or a Claude inside Neovim, but not the shared Claude in tmux.
+
 ## Working on several projects
 
 Start Neovim in the project, in its own tmux window (`Ctrl+B c`, then `cd` and `nvim`). It opens with the splits that
@@ -301,14 +311,15 @@ projects, or in the project itself when there are no others beside it, and goes 
 | `Ctrl+G` | Show or hide the main Claude. Without tmux: the Claude of this Neovim |
 | `<Leader>aG` | A Claude for only this project |
 | `<Leader>as` | Add the change under the cursor, the line or the selection to its prompt. You write the question and send it |
-| `<Leader>al` | Review what Claude changed in this project. With several sessions you choose one, or all merged |
+| `<Leader>al` | List the files that Claude changed in this project, to accept (`a`) or reject (`d`) them. `Enter` opens the full diff, where you answer single changes. With several sessions you choose one, or all merged |
+| `<Leader>ah` | Your answers so far. `u` takes one back |
 | `<Leader>ag` | Also review Git changes that Claude did not make |
 
 The main Claude does not see your selection by itself. Its edits are reviewed afterwards with `<Leader>al`.
 
 ### Git changes in the review
 
-The label at the top right shows whether they are included. While it says `GIT: INCLUDED`, the review lists all
+The title of the list, and the label at the top right of a diff, show whether they are included. With `GIT: INCLUDED`, the review lists all
 unstaged and new files of the repository, and the answers have another meaning:
 
 | | `GIT: OFF` | `GIT: INCLUDED` |
