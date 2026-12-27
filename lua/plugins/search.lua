@@ -11,11 +11,17 @@ local function pick_symbol()
   require("snacks").picker[has_server and "lsp_symbols" or "treesitter"]()
 end
 
+-- From any folder, unlike the other lists
+local function pick_config_file()
+  require("snacks").picker.files { title = "Open a file of this config", cwd = vim.fn.stdpath "config" }
+end
+
 ---@type LazySpec
 return {
   "folke/snacks.nvim",
   keys = {
     { "<Leader>ff", pick "smart", desc = "Open a file" },
+    { "<Leader>fa", pick_config_file, desc = "Open a file of this config" },
     { "<Leader>fb", function() require("user.file_list").toggle() end, desc = "Pinned and open files" },
     { "<Leader>fw", pick "grep", desc = "Search text in files" },
     { "<Leader>f<CR>", pick "resume", desc = "Last search again" },

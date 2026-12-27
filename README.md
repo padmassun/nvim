@@ -258,6 +258,7 @@ The letter after `<Leader>` says what the keys are for: **a** is for *A*I (Claud
 | Key | What it does |
 |---|---|
 | `<Leader>ff`, `<Leader>fw` | Open a file, search text in all files |
+| `<Leader>fa` | Open a file of this Neovim config, from any folder |
 | `<Leader>fc`, `<Leader>f` `Enter` | Search the word under the cursor or the selection, open the last search again |
 | `<Leader>fh`, `<Leader>fk`, `<Leader>fu` | Search the help, the keys, the undo history |
 | `<Leader>ls` | List the functions and classes of this file |
