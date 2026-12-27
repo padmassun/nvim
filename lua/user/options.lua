@@ -24,6 +24,12 @@ vim.opt.undofile = true -- Undo still works after closing and reopening a file
 vim.opt.confirm = true -- Ask to save instead of refusing to quit
 vim.opt.autoread = true -- Load files that changed on disk, such as Claude's edits
 
+-- Neovim recognizes a Django template only by the {% tags %} near its top. Treat every HTML file in a template folder as
+-- one, so that prettier never formats it.
+vim.filetype.add {
+  pattern = { [".*/templates?/.*%.html"] = { "htmldjango", { priority = 10 } } },
+}
+
 -- Search
 vim.opt.ignorecase = true -- Ignore case...
 vim.opt.smartcase = true -- ...unless the search has a capital letter

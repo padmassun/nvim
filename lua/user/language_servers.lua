@@ -110,6 +110,14 @@ M.servers = {
   },
 }
 
+-- For lua/plugins/formatting.lua
+local formatters = {
+  black = { package = "black", command = "black" },
+  isort = { package = "isort", command = "isort" },
+  prettier = { package = "prettier", command = "prettier", needs_node = true },
+  stylua = { package = "stylua", command = "stylua" },
+}
+
 local function show(kind)
   return function() require("user.code_places").show(kind) end
 end
@@ -172,11 +180,11 @@ function M.setup()
   end
 end
 
--- Installs the missing servers with Mason. The installed ones keep their version; :Mason updates them.
+-- Installs the missing servers and formatters with Mason. The installed ones keep their version; :Mason updates them.
 function M.install_missing()
   local registry = require "mason-registry"
   local missing = {}
-  for name, server in pairs(M.servers) do
+  for name, server in pairs(vim.tbl_extend("error", M.servers, formatters)) do
     local can_install = not server.needs_node or vim.fn.executable "npm" == 1
     if can_install and vim.fn.executable(server.command) == 0 then missing[name] = server end
   end
@@ -188,7 +196,10 @@ function M.install_missing()
         vim.notify("Installing " .. server.package)
         package:install({}, function(success)
           vim.schedule(function()
-            if success then return start(name) end
+            if success then
+              if M.servers[name] then start(name) end
+              return
+            end
             vim.notify("Could not install " .. server.package .. ", see :Mason", vim.log.levels.WARN)
           end)
         end)
