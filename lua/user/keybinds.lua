@@ -50,8 +50,8 @@ keymap(
   "<LeftMouse><Cmd>lua require('user.language_servers').follow_click()<CR>",
   { desc = "Go to definition" }
 )
-keymap({ "n", "x" }, "<C-LeftDrag>", "<Nop>")
-keymap({ "n", "x" }, "<C-LeftRelease>", "<LeftRelease>")
+keymap({ "n", "x" }, "<C-LeftDrag>", "<Nop>", { desc = "Nothing, part of Ctrl+click" })
+keymap({ "n", "x" }, "<C-LeftRelease>", "<LeftRelease>", { desc = "End of Ctrl+click" })
 
 -- Move selected lines up/down
 keymap("v", "<A-d>", ":m '>+1<CR>gv=gv", { desc = "Move selection down" })
@@ -97,12 +97,11 @@ vim.api.nvim_create_autocmd("TermOpen", {
     local program = command:match '^"?(.-)"?%s+%-' or command -- may be a full path
     local name = vim.fn.fnamemodify(program, ":t:r")
     if is_floating and (name == "claude" or name == "lazygit") then return end
-    local buffer_opts = { buffer = 0 }
-    keymap("t", "<C-h>", [[<Cmd>wincmd h<CR>]], buffer_opts)
-    keymap("t", "<C-j>", [[<Cmd>wincmd j<CR>]], buffer_opts)
-    keymap("t", "<C-k>", [[<Cmd>wincmd k<CR>]], buffer_opts)
-    keymap("t", "<C-l>", [[<Cmd>wincmd l<CR>]], buffer_opts)
-    keymap("t", "<C-w>", [[<C-\><C-n><C-w>]], buffer_opts)
+    keymap("t", "<C-h>", [[<Cmd>wincmd h<CR>]], { buffer = 0, desc = "Go to left window" })
+    keymap("t", "<C-j>", [[<Cmd>wincmd j<CR>]], { buffer = 0, desc = "Go to window below" })
+    keymap("t", "<C-k>", [[<Cmd>wincmd k<CR>]], { buffer = 0, desc = "Go to window above" })
+    keymap("t", "<C-l>", [[<Cmd>wincmd l<CR>]], { buffer = 0, desc = "Go to right window" })
+    keymap("t", "<C-w>", [[<C-\><C-n><C-w>]], { buffer = 0, desc = "Window commands" })
   end,
 })
 
@@ -113,8 +112,7 @@ vim.api.nvim_create_autocmd("TermOpen", {
   pattern = "term://*toggleterm#*",
   callback = function(event)
     if event.match:find("lazygit", 1, true) then return end
-    local buffer_opts = { buffer = 0 }
-    keymap("t", "<Esc>", [[<C-\><C-n>]], buffer_opts)
-    keymap("t", "jk", [[<C-\><C-n>]], buffer_opts)
+    keymap("t", "<Esc>", [[<C-\><C-n>]], { buffer = 0, desc = "Leave terminal mode" })
+    keymap("t", "jk", [[<C-\><C-n>]], { buffer = 0, desc = "Leave terminal mode" })
   end,
 })
