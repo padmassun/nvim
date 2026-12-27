@@ -20,6 +20,10 @@ M.line_by_line = true
 M.wrap = true -- follows :set wrap inside a diff
 M.fold = false -- f inside a diff hides the unchanged lines, except those around a change
 
+-- m inside a diff shows Markdown as rendered text. A plan is for reading, so it starts that way. A review starts as plain
+-- text, because it is about every character. By view.kind.
+M.rendered = { review = false, plan = true }
+
 local CONTEXT_LINES = 3
 
 local wrap_outside_diffs -- to put back in a window that stays open after its diff
@@ -258,6 +262,76 @@ local function set_rendered_markdown(bufnr, is_on)
   vim.api.nvim_buf_call(bufnr, function() markdown.set_buf(is_wanted) end)
 end
 
+function M.is_markdown(view) return vim.bo[view.after_buffer].filetype == "markdown" end
+
+local plain_rows = {} -- by buffer: the rows that stay plain text while the rest is rendered
+
+-- render-markdown hides a table row that is too wide, and draws its own picture of it. That would also hide the colors of a
+-- change, and the removed lines above it. So a changed row keeps its text. Called for everything that the plugin wants to
+-- draw (lua/plugins/markdown.lua).
+function M.without_changed_rows(bufnr, drawn)
+  local rows = plain_rows[bufnr]
+  if not rows then return drawn end
+  return vim.tbl_filter(function(mark) return not (mark.replace and rows[mark.start_row]) end, drawn)
+end
+
+local function find_plain_rows(view, changes)
+  local before, after = {}, {}
+  for _, change in ipairs(changes) do
+    for number = change.before.first, change.before.first + change.before.count - 1 do
+      before[number - 1] = true
+    end
+    for number = change.after.first, change.after.first + change.after.count - 1 do
+      after[number - 1] = true
+    end
+    -- The removed lines are drawn at this one
+    if change.after.count == 0 then after[math.max(change.after.first - 1, 0)] = true end
+  end
+  plain_rows[view.before_buffer], plain_rows[view.after_buffer] = before, after
+end
+
+-- The plugin draws nothing in the windows of a diff. Its option for that would change every diff, so it is set for one
+-- buffer.
+local function allow_rendering_in_diff(bufnr, is_allowed)
+  local has_state, state = pcall(function() return require("render-markdown.state").get(bufnr) end)
+  if has_state and state.render then state.render.diff = is_allowed end
+end
+
+-- Both sides, and the line by line window, which shows the buffer of the AFTER side
+function M.apply_rendering(view, changes)
+  if not M.is_markdown(view) then return end
+  find_plain_rows(view, changes)
+  local markdown = package.loaded["render-markdown"]
+  local is_on = markdown ~= nil and M.rendered[view.kind or "review"]
+  for _, bufnr in ipairs { view.before_buffer, view.after_buffer } do
+    if markdown and vim.api.nvim_buf_is_valid(bufnr) then
+      allow_rendering_in_diff(bufnr, is_on)
+      local window = bufnr == view.before_buffer and view.before_window
+        or M.is_open(view) and view.inline_window
+        or view.after_window
+      -- In the window that you see, because the tables get its width
+      vim.api.nvim_win_call(window, function() markdown.set_buf(is_on) end)
+    end
+  end
+  if is_on then return end
+  for _, window in pairs { view.before_window, view.after_window, view.inline_window } do
+    if vim.api.nvim_win_is_valid(window) then
+      vim.api.nvim_set_option_value("conceallevel", 0, { win = window, scope = "local" })
+    end
+  end
+end
+
+-- After the diff, the file is shown as everywhere else
+function M.stop_rendering(view)
+  for _, bufnr in ipairs { view.before_buffer, view.after_buffer } do
+    plain_rows[bufnr] = nil
+    if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].filetype == "markdown" then
+      allow_rendering_in_diff(bufnr, false)
+      set_rendered_markdown(bufnr, true)
+    end
+  end
+end
+
 -- Line by line, the folds are made here. Side by side, Neovim makes them for its diff.
 function M.apply_folds(view, changes)
   if M.is_open(view) then
@@ -289,6 +363,7 @@ function M.draw(view, changes)
   local before_lines = vim.api.nvim_buf_get_lines(view.before_buffer, 0, -1, false)
   local after_lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
   local before_parts, after_parts = differing_parts(before_lines, after_lines)
+  if M.is_markdown(view) then find_plain_rows(view, changes) end
   view.removed_above_top = 0
   local window = vim.fn.getwininfo(view.inline_window)[1]
   local wrap_width = M.wrap and math.max(window.width - window.textoff, 10) or nil
@@ -396,7 +471,7 @@ function M.open(view, changes_of)
   local window = vim.api.nvim_open_win(view.after_buffer, take_focus, config)
   view.inline_window = window
   set_ufo(view.after_buffer, false)
-  set_rendered_markdown(view.after_buffer, false)
+  M.apply_rendering(view, changes_of(view))
 
   local options = {
     diff = false,
@@ -429,6 +504,8 @@ function M.open(view, changes_of)
         and vim.api.nvim_win_is_valid(view.after_window)
       if M.is_open(view) and sides_are_open then
         vim.api.nvim_win_set_config(view.inline_window, position_over_sides(view))
+        -- The plugin has just fitted the tables to the hidden half below this window
+        if M.rendered[view.kind or "review"] then M.apply_rendering(view, changes_of(view)) end
         if M.wrap then M.draw(view, changes_of(view)) end
       end
     end),

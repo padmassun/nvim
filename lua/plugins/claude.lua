@@ -87,6 +87,9 @@ end
 local function review(name)
   return function() require("user.claude_review")[name]() end
 end
+local function plan_changes(name)
+  return function() require("user.plan_changes")[name]() end
+end
 local function diff_view(name)
   return function() require("user.claude_diff_view")[name]() end
 end
@@ -125,6 +128,8 @@ return {
     { "<Leader>au", review "undo", desc = "Undo last answer" },
     { "<Leader>ah", review "show_history", desc = "History of your answers" },
     { "<Leader>ag", review "toggle_git", desc = "Include Git changes on / off" },
+    { "<Leader>ap", plan_changes "show", desc = "Plan: changes since the last answer" },
+    { "<Leader>aP", plan_changes "choose", desc = "Plan: choose another one" },
   },
   opts = {
     -- Edits files without asking. The changes are reviewed afterwards with <Leader>al.

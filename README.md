@@ -161,6 +161,8 @@ backup before a change, and adds:
   of the project folder in `~/.cache/claude-snapshots`, without files over 2 MB, logs, `.git`, `node_modules`
   and Python environments. It does nothing in folders with more than 50,000 files or 1 GB. In a folder with
   several Git repositories, that limit counts for each of them, and files that Git ignores are left out.
+- The hook `record_plan.py`: saves a version of Claude's plan before each question, in `~/.cache/claude-plans`, for `<Leader>ap`.
+  A plan with the line ``**Copy:** `~/project/plans/name.md` `` is also written to that file.
 - The hook `notify.py`: a desktop notification and the terminal bell when Claude is done or waits for an answer
   (see "Notifications" below).
 - The status line `statusline.py`: model, context and usage limits, in Claude and in Neovim's status line.
@@ -335,6 +337,7 @@ projects, or in the project itself when there are no others beside it, and goes 
 | `<Leader>al` | List the files that Claude changed in this project, to accept (`a`) or deny (`d` or `r`) them. `Enter` opens the full diff, where you answer single changes. `?` shows the keys in both. With several sessions you choose one, or all merged |
 | `<Leader>ah` | Your answers so far. `u` takes one back |
 | `<Leader>ag` | Also review Git changes that Claude did not make |
+| `<Leader>ap`, `<Leader>aP` | What changed in Claude's plan since your last answer, or choose another plan. The keys are those of the diff: `n` and `b` go to the next and previous change and on to the next answer, `N` and `B` to the next and previous answer, `L` lists the answers, `?` shows all keys. It is shown as rendered Markdown, only a changed table row stays plain text; `m` switches to plain text and back, also in the review |
 
 The main Claude does not see your selection by itself. Its edits are reviewed afterwards with `<Leader>al`.
 

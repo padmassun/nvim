@@ -19,6 +19,7 @@
 --                       The change then disappears from the diff, also a rejected one.
 --   open_other_file(direction, start_at_end)  optional: opens the next (1) or previous (-1)
 --                       file at its first or last change, returns false when there is none
+--   kind                optional: "plan", else it is a review. For what each starts with (M.rendered in claude_inline_view.lua)
 --   show_inline_title(window)  optional: sets the title of the line by line window
 --
 -- Accepting a change copies it to the BEFORE side and rejecting it copies the original to the
@@ -313,6 +314,16 @@ function M.toggle_fold()
   vim.cmd "normal! zz"
 end
 
+function M.toggle_rendering()
+  local view = view_of_current_window()
+  if not view then return end
+  if not inline_view.is_markdown(view) then return notify "This is not a Markdown file" end
+  local kind = view.kind or "review"
+  inline_view.rendered[kind] = not inline_view.rendered[kind]
+  inline_view.apply_rendering(view, changes_of(view))
+  inline_view.show_lines_above_top(view)
+end
+
 -- The line by line window floats, so Neovim finds no window on its right. Side by side, the usual
 -- window movement reaches the list from the right side.
 local function focus_list_from_inline()
@@ -356,6 +367,7 @@ local view_keys = {
   q = { M.close, "Close the review" },
   t = { M.toggle_layout, "Toggle side by side / line by line" },
   f = { M.toggle_fold, "Fold or unfold unchanged lines" },
+  m = { M.toggle_rendering, "Rendered Markdown / plain text" },
   ["?"] = { function() show_keys() end, "Show the keys" },
   ["<C-l>"] = { M.move_right, "Window on the right, or the list of files" },
   ["<S-Tab>"] = { M.next_window, "Next window, or the list of files" },
@@ -372,7 +384,7 @@ show_keys = function()
   require("user.panels").show_keys({}, {
     { "This change", described(view.answer and { "a", "s", "d", "r", "u" } or { "a", "d", "r", "u" }) },
     { "Go to", described { "n", "b", "N", "B" } },
-    { "View", described { "t", "f", "q" } },
+    { "View", described { "t", "f", "m", "q" } },
   }, function()
     if vim.api.nvim_win_is_valid(window) then vim.api.nvim_set_current_win(window) end
   end)
@@ -395,6 +407,7 @@ function M.attach(view)
   if inline_view.line_by_line then
     inline_view.open(view, changes_of)
   else
+    inline_view.apply_rendering(view, changes_of(view))
     inline_view.apply_folds(view, changes_of(view))
   end
 end
@@ -404,6 +417,7 @@ function M.detach(view)
   inline_view.close(view)
   inline_view.remove_side_colors(view)
   inline_view.stop_wrap(view)
+  inline_view.stop_rendering(view)
   for _, bufnr in ipairs { view.before_buffer, view.after_buffer, view.file_buffer } do
     if vim.api.nvim_buf_is_valid(bufnr) then
       for key in pairs(view_keys) do

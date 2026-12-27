@@ -38,6 +38,8 @@ HOOKS = [
     ("PostToolUseFailure", "Bash|PowerShell", "record_shell_changes.py", 60),
     ("UserPromptSubmit", None, "record_shell_changes.py", 60),
     ("SessionStart", "startup|resume", "check_folder.py", 10),
+    ("PreToolUse", "AskUserQuestion|ExitPlanMode", "record_plan.py", 10),
+    ("Stop", None, "record_plan.py", 10),
     ("Stop", None, "notify.py", 10),
     # Not "idle_prompt": that comes a minute after Stop, for the same answer
     ("Notification", "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input", "notify.py", 10),
