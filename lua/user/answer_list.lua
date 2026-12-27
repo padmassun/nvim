@@ -1,35 +1,114 @@
--- A searchable list with a preview, to accept or reject what is in it. The window is the picker of snacks.nvim, with the
--- look from lua/plugins/snacks.lua.
+-- A searchable list with a preview, for things to open, accept or reject. The window is the picker of snacks.nvim, with
+-- the look from lua/plugins/snacks.lua.
 --
 -- open {
 --   title        text, or a function that returns it
 --   items        function() that returns the list. Each item is a table with "text", which is what a search looks in,
---                and "name", the path of its file
---   format       function(item) that returns how its line looks: { { text, highlight }, ... }
---   diff         function(item) that returns what the preview shows. Only called for the selected item
+--                and "name", the title of its preview
+--   format       function(item, picker) that returns how its line looks: { { text, highlight }, ... }
 --   open         function(item, close) for Enter. Call close() first when it shows something else
---   accept, reject, undo          functions(item) for a, d and u
---   accept_all, reject_all        functions() for A and D
+--
+--   The preview, only made for the selected item. One of:
+--   diff         function(item) that returns a diff of the file "name"
+--   preview      function(item) that returns { text, ft, line }
+--   draw         function(item, buffer, window), to fill the preview itself
+--
+--   accept, reject, undo          functions(item, close) for a, d and u
+--   accept_all, reject_all        functions(item, close) for A and D
+--   enter        what Enter does, for the help (?). Without it: "Open it"
+--   keys         more keys, or other ones for the above: { key, what it does, function(item, close), in_search = true,
+--                label = "..." }. With in_search, the key also works while you type a search. The label is its name in
+--                the help, or false to leave it out
+--   signs        what the signs in the lines mean, for the help: { { sign, highlight }, meaning }
+--   selected     function(item) that returns true for the item to select, when the list opens and after each key
+--   keep_order   true: a search does not put the best match first
+--   search_enter "list": Enter in the search goes to the list, and does not open the item
 --   when_empty   function(), called after the last item is gone and the list has closed
+--   when_closed  function(), called each time the list closes
 -- }
--- It returns the picker. All but title, items and format are optional. A key only exists when its function is given.
+-- It returns the picker. All but title, items and format are optional. After a key, the list is made again.
 
 local M = {}
 
--- { key, option, what it does, whether it needs an item }
 local answers = {
-  { "a", "accept", "Accept", true },
-  { "d", "reject", "Reject", true },
-  { "A", "accept_all", "Accept all" },
-  { "D", "reject_all", "Reject all" },
-  { "u", "undo", "Undo" },
+  { "a", "Accept", "accept" },
+  { "d", "Reject", "reject" },
+  { "A", "Accept all", "accept_all" },
+  { "D", "Reject all", "reject_all" },
+  { "u", "Undo", "undo" },
 }
+
+-- The help (?) of all lists, also those that are not opened here (lua/plugins/snacks.lua). Only the useful keys: the
+-- picker has many more, and those work too.
+function M.show_keys(picker)
+  local own = picker.opts.help_keys
+  local sections = {}
+  if own and #own > 0 then table.insert(sections, { "This list", own }) end
+  if vim.tbl_contains({ "smart", "files", "grep" }, picker.opts.source) then
+    table.insert(sections, {
+      "Files",
+      {
+        { { "<C-v>" }, "Open it in a split to the right", nil, "Ctrl+V" },
+        { { "<C-s>" }, "Open it in a split below", nil, "Ctrl+S" },
+        { { "<M-i>" }, "Show files that Git ignores, or not", nil, "Alt+I" },
+      },
+    })
+  end
+  table.insert(sections, {
+    "All lists",
+    {
+      { { "<CR>" }, picker.opts.help_enter or "Choose it", nil, "Enter" },
+      { { "/" }, "Search, and back to the list" },
+      own and { { "<Tab>" }, "Go to the preview and back", nil, "Tab" }
+        or { { "<M-w>" }, "Go to the next part", nil, "Alt+W" },
+      { { "<C-f>", "<C-b>" }, "Scroll the preview", nil, "Ctrl+F, B" },
+      { { "q", "<Esc>" }, "Close", nil, "q  Esc" },
+    },
+  })
+
+  if picker.opts.help_signs then
+    local signs = vim.tbl_map(
+      function(sign) return { { sign[1][1] }, sign[2], highlight = sign[1][2] } end,
+      picker.opts.help_signs
+    )
+    table.insert(sections, { "Signs", signs })
+  end
+
+  local focused, auto_close = vim.api.nvim_get_current_win(), picker.opts.auto_close
+  picker.opts.auto_close = false -- else it closes when the help gets the cursor
+  require("user.panels").show_keys({}, sections, function()
+    if vim.api.nvim_win_is_valid(focused) then vim.api.nvim_set_current_win(focused) end
+    vim.schedule(function()
+      picker.opts.auto_close = auto_close
+      vim.cmd.stopinsert() -- the search field starts typing when it gets the cursor
+    end)
+  end)
+end
+
+local function show_diff(context, text)
+  local item, show = context.item, require("snacks").picker.preview
+  if not text:find "@@" then -- such as a binary file
+    item.preview = { text = text }
+    return show.preview(context)
+  end
+  -- snacks reads the language for the colors from the path
+  local header = ("diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n"):gsub("%%s", function() return item.name end)
+  item.diff = header .. text
+  return show.diff(context)
+end
 
 function M.open(options)
   require "user.claude_inline_view" -- has the colors of the diff
   local function title() return type(options.title) == "function" and options.title() or options.title end
 
-  -- After an answer: the list again, with the cursor on the same line
+  local function select_wanted(picker)
+    if picker.closed or not options.selected then return end
+    for index = 1, picker.list:count() do
+      if options.selected(picker.list:get(index)) then return picker.list:view(index) end
+    end
+  end
+
+  -- The list again, with the cursor on the same line
   local function reload(picker)
     if #options.items() == 0 then
       picker:close()
@@ -38,47 +117,71 @@ function M.open(options)
     end
     picker.title = title()
     picker.list:set_target()
-    picker:find()
+    picker:find { on_done = function() select_wanted(picker) end }
   end
 
-  local actions, keys = {}, {}
+  local all_keys = vim.list_slice(options.keys or {})
   for _, answer in ipairs(answers) do
-    local key, name, description, needs_item = unpack(answer)
-    if options[name] then
-      actions["answer_" .. name] = function(picker, item)
-        if needs_item and not item then return end
-        options[name](item)
-        reload(picker)
-      end
-      keys[key] = { "answer_" .. name, desc = description }
-    end
+    if options[answer[3]] then table.insert(all_keys, { answer[1], answer[2], options[answer[3]] }) end
   end
+  -- Tab goes to the preview and back. In snacks it marks several items, which these lists do not use.
+  local actions = {}
+  local list_keys = { ["<Tab>"] = { "focus_preview", desc = "Go to the preview" } }
+  local search_keys = { ["<Tab>"] = { "focus_list", desc = "Go to the list", mode = { "n", "i" } } }
+  local preview_keys = {
+    ["<Tab>"] = { "focus_list", desc = "Go to the list" },
+    ["?"] = { "toggle_help_list", desc = "Show the keys" },
+  }
+  local help_keys = {}
+  for index, key in ipairs(all_keys) do
+    local lhs, description, run = unpack(key)
+    local name = "list_key_" .. index
+    actions[name] = function(picker, item)
+      run(item, function() picker:close() end)
+      if not picker.closed then reload(picker) end
+    end
+    if key.label ~= false then table.insert(help_keys, { { lhs }, description, nil, key.label }) end
+    list_keys[lhs] = { name, desc = description, nowait = not lhs:find "^<Leader>" }
+    if key.in_search then search_keys[lhs] = { name, desc = description, mode = { "n", "i" } } end
+  end
+  if options.search_enter == "list" then search_keys["<CR>"] = { "focus_list", mode = { "n", "i" } } end
 
   return require("snacks").picker.pick {
     title = title(),
     finder = options.items,
     format = options.format,
     focus = "list",
-    sort = { fields = { "score:desc", "idx" } }, -- in the order of the list
+    help_keys = help_keys,
+    help_signs = options.signs,
+    help_enter = options.enter or "Open it",
+    sort = { fields = options.keep_order and { "idx" } or { "score:desc", "idx" } },
     preview = function(context)
-      local item = context.item
-      local show = require("snacks").picker.preview
-      context.preview:set_title(item.name)
-      local text = item.diff or options.diff and options.diff(item) or ""
-      if not text:find "@@" then -- such as a binary file
-        item.preview = { text = text }
-        return show.preview(context)
+      local item, preview = context.item, context.preview
+      preview:set_title(item.name)
+      if options.draw then
+        preview:scratch()
+        return options.draw(item, context.buf, context.win)
+      elseif options.diff then
+        return show_diff(context, options.diff(item) or "")
       end
-      -- snacks reads the language for the colors from the path
-      item.diff = item.diff
-        or ("diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n"):gsub("%%s", function() return item.name end) .. text
-      return show.diff(context)
+      item.preview = options.preview and options.preview(item) or { text = "" }
+      item.pos = { item.preview.line or 1, 0 }
+      preview:wo { number = item.preview.ft ~= nil }
+      return require("snacks").picker.preview.preview(context)
     end,
     confirm = function(picker, item)
       if item and options.open then options.open(item, function() picker:close() end) end
     end,
+    on_show = function(picker)
+      vim.schedule(function() select_wanted(picker) end)
+    end,
+    on_close = options.when_closed and function() vim.schedule(options.when_closed) end or nil,
     actions = actions,
-    win = { list = { keys = keys } },
+    win = {
+      list = { keys = list_keys },
+      input = { keys = search_keys },
+      preview = { keys = preview_keys },
+    },
   }
 end
 

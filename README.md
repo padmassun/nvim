@@ -256,14 +256,15 @@ also works after `g`, `z`, `[`, `]` and `Ctrl+W`. `<Leader>` below is `Space`.
 |---|---|
 | `<Leader>ff`, `<Leader>fw` | Open a file, search text in all files |
 | `<Leader>ha`, `<Leader>1` to `4` | Pin this file, go to a pinned file |
-| `<Leader>hh` | Show the pinned and open files |
-| `<Leader>e`, `<Leader>o` | Show or hide the file tree, go there and back |
+| `<Leader>hh`, `<Leader>fb` | List the pinned and open files. `a` or `p` pins or unpins, `d` closes a file, `J` and `K` move a pinned one |
+| `/`, `Tab`, `?` in that list, in Claude's lists and in the rename preview | Search in it, go to the preview and back, show its keys |
+| `<Leader>e`, `<Leader>o` | Show or hide the file tree, go there and back. In it, `p` pins or unpins a file, `y` or `x` and then `v` copies or moves one. A pin and a book at the right show that a file is pinned and open, and a folder has a pin when a pinned file is in it |
 | `Alt+,`, `Alt+.` | Previous, next open file |
 | `Ctrl+H/J/K/L`, `Shift+Tab` | Go to the window in that direction, to the next window |
 | `Ctrl+S` | Save |
 | `<Leader>c`, `<Leader>q`, `<Leader>Q` | Close the file, the window, Neovim |
 | `gd`, `gy`, `gI`, `<Leader>lR` | Go to the definition, the type, the implementation, all uses |
-| `<Leader>lr`, `<Leader>la`, `K` | Rename, suggested fixes, documentation |
+| `<Leader>lr`, `<Leader>la`, `K` | Rename with a preview, suggested fixes, documentation |
 | `<Leader>lf`, `Ctrl+Shift+I` | Format the file or the selection. Nothing is formatted on save |
 | `<Leader>tt` | Show or hide a terminal. `Esc` or `jk` leaves typing mode |
 | `Ctrl+B`, `<Leader>tc` | Save and run the Python file, or copy the command that runs it |

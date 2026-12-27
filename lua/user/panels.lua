@@ -1,6 +1,5 @@
--- Shared by the windows with panels: the list of files (file_list.lua), the preview of changes (change_preview.lua) and
--- the places of a name (code_places.lua). "ui" is a table of such a window. It has { window, buffer } for each of its
--- panels, by name.
+-- The panels of the box with the places of a name (code_places.lua), and the colors and text functions that the lists of
+-- answer_list.lua use too. "ui" is a table of such a box. It has { window, buffer } for each of its panels, by name.
 
 local M = {}
 
@@ -105,8 +104,9 @@ function M.show_keys(ui, sections, when_hidden)
     table.insert(lines, " " .. section[1])
     table.insert(highlights, { #lines - 1, 0, #lines[#lines], "Title" })
     for _, key in ipairs(section[2]) do
-      table.insert(lines, ("  %-14s%s"):format(key[4] or key[1][1], key[2]))
-      table.insert(highlights, { #lines - 1, 0, math.min(#lines[#lines], 16), "Special" })
+      local name = key[4] or key[1][1]
+      table.insert(lines, "  " .. name .. (" "):rep(14 - vim.api.nvim_strwidth(name)) .. key[2])
+      table.insert(highlights, { #lines - 1, 0, 2 + #name, key.highlight or "Special" })
     end
   end
 

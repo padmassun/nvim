@@ -70,6 +70,40 @@ local function set_up_leaving()
   })
 end
 
+local function toggle_pin(state)
+  local node = state.tree:get_node()
+  if node.type ~= "file" then
+    vim.notify("Only files can be pinned", vim.log.levels.WARN)
+    return
+  end
+  require("user.file_list").toggle_pin_of(node.path)
+end
+
+-- At the right edge: whether a file is pinned and open, and then neo-tree's own sign for unsaved changes. A folder has
+-- a pin when a pinned file is in it, but not the top folder, which would nearly always have one.
+local function show_signs(config, node, state)
+  local files, signs = require "user.file_list", {}
+  if node.type == "file" then
+    signs = files.signs_of(node.path)
+  elseif node.type == "directory" and node:get_depth() > 1 then
+    signs = files.signs_of_folder(node.path)
+  end
+  local parts = vim.tbl_map(function(sign) return { text = sign[1], highlight = sign[2] } end, signs)
+  local unsaved = require("neo-tree.sources.common.components").modified(config, node, state)
+  if unsaved.text then table.insert(parts, unsaved) end
+  return parts
+end
+
+-- neo-tree has no place for these signs in the line of a folder
+local function add_signs_to_folders(_, opts)
+  local folder = vim.deepcopy(require("neo-tree.defaults").renderers.directory)
+  for _, part in ipairs(folder) do
+    if part[1] == "container" then table.insert(part.content, { "modified", zindex = 20, align = "right" }) end
+  end
+  opts.renderers = { directory = folder }
+  require("neo-tree").setup(opts)
+end
+
 ---@type LazySpec
 return {
   {
@@ -85,6 +119,7 @@ return {
       { "<Leader>e", "<Cmd>Neotree toggle<CR>", desc = "Show / hide file tree" },
       { "<Leader>o", toggle_focus, desc = "Switch between file tree and file" },
     },
+    config = add_signs_to_folders,
     opts = {
       popup_border_style = "", -- the one from 'winborder'
       window = {
@@ -93,6 +128,13 @@ return {
       },
       default_component_configs = { indent = { padding = 0 } },
       filesystem = {
+        components = { modified = show_signs },
+        window = {
+          mappings = {
+            ["p"] = { toggle_pin, desc = "Pin or unpin the file" },
+            ["v"] = "paste_from_clipboard", -- the file from y or x, as in Ctrl+V. neo-tree itself has it on p.
+          },
+        },
         follow_current_file = { enabled = true },
         hijack_netrw_behavior = "open_default", -- :e folder opens it here, not in the window of a file
         use_libuv_file_watcher = vim.fn.has "win32" ~= 1, -- show new files at once

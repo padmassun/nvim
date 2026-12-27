@@ -53,6 +53,8 @@ local function mark_active_part()
   })
 end
 
+local function show_keys(picker) require("user.answer_list").show_keys(picker) end
+
 ---@type LazySpec
 return {
   "folke/snacks.nvim",
@@ -92,6 +94,7 @@ return {
       enabled = true,
       ui_select = true,
       win = { preview = { wo = { foldcolumn = "0" } } },
+      actions = { toggle_help_list = show_keys, toggle_help_input = show_keys },
       layouts = { panels = list_layout(false), panels_narrow = list_layout(true) },
       layout = { preset = function() return vim.o.columns >= 100 and "panels" or "panels_narrow" end },
     },
