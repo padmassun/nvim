@@ -1,0 +1,72 @@
+" Settings and keys of my Neovim config for vim.tiny, or a "vi" that is one. It has no Vim script, code
+" colors or file explorer, so only simple settings and keys are here. For a normal Vim, use vimrc instead.
+" Copy this file to ~/.vimrc.
+" Space is written out in the keys, because vim.tiny has no leader key.
+
+set nocompatible
+set encoding=utf-8
+
+set number relativenumber
+set scrolloff=5 sidescrolloff=8
+set nowrap
+set laststatus=2 showcmd showmode ruler
+set splitright splitbelow
+set hidden
+set autoread
+set backspace=indent,eol,start
+set tabstop=2 shiftwidth=2 softtabstop=2 expandtab autoindent
+set ignorecase smartcase incsearch hlsearch
+set wildmenu wildmode=longest:full,full
+" Jump shortly to the partner of a bracket when you type it. Marking it needs a normal Vim, like code colors and folds.
+set showmatch matchtime=2
+set timeoutlen=1000 ttimeout ttimeoutlen=50
+
+nnoremap <Space> <Nop>
+xnoremap <Space> <Nop>
+
+" Move between windows
+nnoremap <C-h> <C-w>h
+nnoremap <C-j> <C-w>j
+nnoremap <C-k> <C-w>k
+nnoremap <C-l> <C-w>l
+nnoremap <S-Tab> <C-w>w
+
+" Previous and next open file: Alt+, and Alt+. (a terminal sends Esc and then the letter)
+nnoremap <Esc>, :bprevious<CR>
+nnoremap <Esc>. :bnext<CR>
+
+" Move selected lines: Alt+D and Alt+E
+xnoremap <Esc>d :move '>+1<CR>gv
+xnoremap <Esc>e :move '<-2<CR>gv
+
+" Save. If this stops the screen, press Ctrl+Q, and run "stty -ixon" before you start vi.
+nnoremap <C-s> :w<CR>
+inoremap <C-s> <C-o>:w<CR>
+xnoremap <C-s> :<C-u>w<CR>gv
+
+" Close the file, the window, Vim. With unsaved changes they refuse, because vim.tiny can't ask.
+nnoremap <Space>c :bdelete<CR>
+nnoremap <Space>q :quit<CR>
+nnoremap <Space>Q :quitall<CR>
+
+" Clear the search highlight. Not on Esc, which the arrow keys start with.
+nnoremap <Space>/ :nohlsearch<CR>
+
+" Delete without overwriting the last yank. It also ignores a named register, as in "add. x and X cut.
+nnoremap d "_d
+xnoremap d "_d
+nnoremap dd "_dd
+nnoremap D "_D
+xnoremap D "_D
+nnoremap C "_C
+xnoremap C "_C
+nnoremap X d
+nnoremap XX dd
+
+" Open a file by its name (Tab completes, * stands for anything), or an open file
+nnoremap <Space>ff :edit **/*
+nnoremap <Space>fb :ls<CR>:buffer<Space>
+nnoremap <Space>hh :ls<CR>:buffer<Space>
+
+" Save and run the Python file
+nnoremap <C-b> :w<CR>:!python3 %<CR>

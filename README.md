@@ -380,6 +380,44 @@ git clone --single-branch -b from-scratch https://github.com/padmassun/nvim.git 
 Run `git pull` in the config folder, then `:Lazy sync` in Neovim, and restart it. `:Mason` updates the language servers
 and formatters: press `U` there.
 
+### Only Vim
+
+For machines without Neovim, plugins or internet, such as servers, `vim/` has the same keys and settings for plain Vim.
+Neovim does not read these files.
+
+| File | For |
+|---|---|
+| `vim/vimrc` | Vim 8 or newer |
+| `vim/vimrc.tiny` | `vim.tiny`, which is often what `vi` starts |
+| `vim/vimrc.combined` | Both in one file, when you don't know which Vim a machine has |
+
+Copy one of them to the machine as `~/.vimrc`, with `scp`, a USB stick or by pasting it. Keep the old file first, if
+there is one:
+
+```sh
+ssh server 'test ! -e ~/.vimrc || mv ~/.vimrc ~/.vimrc.before'
+scp vim/vimrc.combined server:.vimrc
+```
+
+`vimrc.combined` is made from the other two. After a change in one of them, run `vim/combine.sh`.
+
+What differs from Neovim:
+
+| Key | In Vim | In `vim.tiny` |
+|---|---|---|
+| `<Leader>/` | Clears the search highlight, instead of `Esc` | The same |
+| `<Leader>e` | Vim's own file explorer | - |
+| `<Leader>ff` | Type a part of the name, then `Tab` | The same |
+| `<Leader>fb`, `<Leader>hh` | Lists the open files: type a number or a name | The same |
+| `<Leader>fw` | Searches text, with the results in a list below | - |
+| `<Leader>c`, `<Leader>q`, `<Leader>Q` | Ask about unsaved changes | Refuse when there are unsaved changes |
+| `d`, `D`, `C` | The same | Also ignore a register that you name |
+| `<Leader>lf` | Only corrects the indentation | - |
+| `<Leader>tt`, `<Leader>tc` | Terminal (before Vim 8.1: a shell until you type `exit`), Python command | - |
+
+`vim.tiny` has no code colors, no folds and no marked brackets. It jumps shortly to the partner of a bracket that you
+type. Many servers have a Vim without the system clipboard; there, copying works inside Vim only.
+
 ### Changing from the AstroNvim version
 
 The `astrovim` branch has the earlier version, on AstroNvim. To change a computer that uses it, run this in the config

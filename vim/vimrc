@@ -1,0 +1,383 @@
+" Settings, keys and colors of my Neovim config for plain Vim 8 or newer, without plugins or internet.
+" Copy this file to ~/.vimrc. For vim.tiny, or a "vi" that is one, use vimrc.tiny instead.
+" The keys follow lua/user/keybinds.lua.
+
+set nocompatible
+set encoding=utf-8
+scriptencoding utf-8
+
+" ---------------------------------------------------------------- settings
+
+filetype plugin indent on
+syntax on
+
+set number relativenumber cursorline
+set scrolloff=5 sidescrolloff=8
+set nowrap
+set laststatus=2 showcmd ruler
+set signcolumn=auto
+set splitright splitbelow
+set hidden                      " change files without saving first
+set confirm                     " ask to save instead of refusing to quit
+set autoread
+set backspace=indent,eol,start
+set mouse=a
+set belloff=all
+set display=truncate
+
+set tabstop=2 shiftwidth=2 softtabstop=2 expandtab
+set autoindent smartindent
+
+set ignorecase smartcase incsearch hlsearch
+
+set wildmenu wildmode=longest:full,full
+set path=.,**                   " :find looks in all folders below this one
+set wildignore+=*/.git/*,*/node_modules/*,*/__pycache__/*,*/.venv/*,*.pyc
+
+" The bracket under the cursor and its partner are marked by Vim itself. With this, % also goes between HTML tags,
+" and between if and end.
+silent! packadd! matchit
+
+" Folds by indentation. Unlike Vim's own, they start at the line above the indented ones, such as "def load():".
+function! VimrcFoldLevel(line) abort
+  let l:next = max([indent(nextnonblank(a:line + 1)), 0]) / shiftwidth()
+  let l:level = max([indent(prevnonblank(a:line)), 0]) / shiftwidth()
+  if getline(a:line) !~# '\S' | return min([l:level, l:next]) | endif
+  return l:next > l:level ? '>' . l:next : l:level
+endfunction
+function! VimrcFoldText() abort
+  return substitute(getline(v:foldstart), '\t', repeat(' ', &tabstop), 'g') . '  ↙ ' . (v:foldend - v:foldstart) . ' '
+endfunction
+set foldmethod=expr foldexpr=VimrcFoldLevel(v:lnum) foldtext=VimrcFoldText()
+set foldlevelstart=99
+set foldcolumn=4                " an arrow for each fold, further right for the ones inside
+let &fillchars = 'vert:│,fold: '
+if has('patch-8.2.2524')
+  let &fillchars .= ',foldopen:▾,foldclose:▸,foldsep: '
+endif
+
+" Use the indentation that a file already has
+function! s:guess_indentation() abort
+  if &buftype !=# '' | return | endif
+  let l:above = 0
+  for l:line in getline(1, 300)
+    if l:line =~# '^\t'
+      setlocal noexpandtab shiftwidth=0 softtabstop=0 tabstop=4
+      return
+    endif
+    let l:width = l:line =~# '\S' ? len(matchstr(l:line, '^ *')) : l:above
+    if l:above == 0 && index([2, 3, 4, 8], l:width) >= 0
+      let [&l:shiftwidth, &l:softtabstop, &l:expandtab] = [l:width, l:width, 1]
+      return
+    endif
+    let l:above = l:width
+  endfor
+endfunction
+augroup vimrc_indentation
+  autocmd!
+  autocmd BufReadPost * call s:guess_indentation()
+augroup END
+
+" Keys like Alt+D and the arrows start with Esc. Wait only shortly for the rest of them.
+set timeoutlen=1000 ttimeout ttimeoutlen=50
+
+" Yank and paste use the system clipboard, when this Vim has one. On most servers it does not, and they work
+" inside Vim only.
+let s:has_clipboard = has('clipboard') && has('unnamedplus')
+if s:has_clipboard
+  set clipboard=unnamedplus
+endif
+
+" Undo still works after closing and reopening a file
+if has('persistent_undo')
+  let s:undo_folder = expand('~/.vim/undo')
+  if !isdirectory(s:undo_folder)
+    silent! call mkdir(s:undo_folder, 'p', 0700)
+  endif
+  if filewritable(s:undo_folder) == 2
+    let &undodir = s:undo_folder
+    set undofile
+  endif
+endif
+
+function! VimrcMode() abort
+  return get({'n': 'NORMAL', 'i': 'INSERT', 'R': 'REPLACE', 'v': 'VISUAL', 'V': 'V-LINE', "\<C-v>": 'V-BLOCK',
+        \ 's': 'SELECT', 'c': 'COMMAND', 't': 'TERMINAL'}, mode(), mode())
+endfunction
+set noshowmode
+set statusline=%#VimrcMode#\ %{VimrcMode()}\ %*\ %f\ %m%r%=%y\ %#VimrcMode#\ %l:%c\ %*
+
+" ---------------------------------------------------------------- keys
+
+let mapleader = ' '
+nnoremap <Space> <Nop>
+xnoremap <Space> <Nop>
+
+" A terminal sends Esc and then the letter for Alt and a letter. Vim has to be told.
+if !has('gui_running')
+  for s:key in [',', '.', 'd', 'e']
+    execute 'set <M-' . s:key . ">=\<Esc>" . s:key
+  endfor
+endif
+
+" Open files
+nnoremap <silent> <M-,> :<C-u>execute v:count1 . 'bprevious'<CR>
+nnoremap <silent> <M-.> :<C-u>execute v:count1 . 'bnext'<CR>
+
+" Move between windows
+nnoremap <C-h> <C-w>h
+nnoremap <C-j> <C-w>j
+nnoremap <C-k> <C-w>k
+nnoremap <C-l> <C-w>l
+nnoremap <S-Tab> <C-w>w
+
+" Save. Vim must get Ctrl+S from the terminal, which can use it to stop the output.
+if !has('gui_running') && has('unix') && executable('stty')
+  silent! call system('stty -ixon < /dev/tty')
+endif
+nnoremap <C-s> :w<CR>
+inoremap <C-s> <C-o>:w<CR>
+xnoremap <C-s> :<C-u>w<CR>gv
+
+" Close the file and keep the window, with the file from before in it
+function! s:close_file() abort
+  let l:buffer = bufnr('%')
+  if &buftype !=# ''
+    echo 'There is no file here to close. Space q closes the window.'
+    return
+  endif
+  if &modified
+    let l:answer = confirm('Save changes to "' . expand('%:t') . '"?', "&Yes\n&No\n&Cancel", 1)
+    if l:answer == 1
+      write
+    elseif l:answer != 2
+      return
+    endif
+  endif
+  let l:others = filter(range(1, bufnr('$')), 'buflisted(v:val) && v:val != l:buffer')
+  let l:last = bufnr('#')
+  let l:next = index(l:others, l:last) >= 0 ? l:last : get(l:others, -1, 0)
+  let l:window = win_getid()
+  for l:id in win_findbuf(l:buffer)
+    call win_gotoid(l:id)
+    execute l:next ? 'buffer! ' . l:next : 'enew!'
+  endfor
+  call win_gotoid(l:window)
+  if buflisted(l:buffer) && bufnr('%') != l:buffer
+    execute 'bdelete! ' . l:buffer
+  endif
+endfunction
+nnoremap <silent> <Leader>c :call <SID>close_file()<CR>
+nnoremap <silent> <Leader>q :confirm quit<CR>
+nnoremap <silent> <Leader>Q :confirm quitall<CR>
+
+" Clear the search highlight. Not on Esc: the arrow keys start with it, and would stop working in some versions.
+nnoremap <silent> <Leader>/ :nohlsearch<CR>
+
+" Move selected lines
+xnoremap <silent> <M-d> :move '>+1<CR>gv=gv
+xnoremap <silent> <M-e> :move '<-2<CR>gv=gv
+
+" Delete without overwriting the last yank, unless a register is named, as in "add
+function! s:without_yank(keys) abort
+  return (v:register ==# '"' || v:register ==# '+' ? '"_' : '') . a:keys
+endfunction
+nnoremap <expr> d <SID>without_yank('d')
+xnoremap <expr> d <SID>without_yank('d')
+nnoremap <expr> dd <SID>without_yank('dd')
+nnoremap <expr> D <SID>without_yank('D')
+xnoremap <expr> D <SID>without_yank('D')
+nnoremap <expr> C <SID>without_yank('C')
+xnoremap <expr> C <SID>without_yank('C')
+
+" Cut, to the clipboard when there is one
+let s:cut = s:has_clipboard ? '"+' : '""'
+execute 'nnoremap x ' . s:cut . 'x'
+execute 'xnoremap x ' . s:cut . 'd'
+execute 'nnoremap X ' . s:cut . 'd'
+execute 'nnoremap XX ' . s:cut . 'dd'
+
+" File explorer on the left. Enter opens a file in the window beside it.
+let g:netrw_banner = 0
+let g:netrw_liststyle = 3
+let g:netrw_winsize = 25
+let g:netrw_browse_split = 4
+let g:netrw_altv = 1
+nnoremap <silent> <Leader>e :Lexplore<CR>
+augroup vimrc_explorer
+  autocmd!
+  autocmd FileType netrw setlocal foldcolumn=0
+  " It has keys of its own for these
+  autocmd FileType netrw nnoremap <buffer> <C-h> <C-w>h
+  autocmd FileType netrw nnoremap <buffer> <C-l> <C-w>l
+augroup END
+
+" Find: a file by its name (Tab completes, * stands for anything), an open file, text in all files
+nnoremap <Leader>ff :find *
+nnoremap <Leader>fb :ls<CR>:buffer<Space>
+nnoremap <Leader>hh :ls<CR>:buffer<Space>
+function! s:search_text() abort
+  let l:text = input('Search text: ')
+  redraw
+  if l:text ==# '' | return | endif
+  if executable('grep')
+    " -F: the text as it is, without special characters
+    let l:lines = systemlist('grep -rnIF --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=__pycache__'
+          \ . ' --exclude-dir=.venv -e ' . shellescape(l:text) . ' .')
+    let l:format = &errorformat
+    set errorformat=%f:%l:%m
+    cgetexpr l:lines
+    let &errorformat = l:format
+  else
+    silent! execute 'vimgrep /\V' . escape(l:text, '/\') . '/gj **/*'
+  endif
+  if empty(getqflist())
+    echo 'Not found: ' . l:text
+  else
+    botright copen 10
+  endif
+endfunction
+nnoremap <silent> <Leader>fw :call <SID>search_text()<CR>
+
+" Run the Python file
+let s:python = executable('python3') ? 'python3' : 'python'
+function! s:is_python_file() abort
+  if &filetype ==# 'python' && &buftype ==# '' && expand('%') !=# '' | return 1 | endif
+  echo 'Not a Python file'
+  return 0
+endfunction
+function! s:python_command() abort
+  return 'cd ' . shellescape(expand('%:p:h')) . ' && ' . s:python . ' ' . shellescape(expand('%:p'))
+endfunction
+function! s:run_python() abort
+  if !s:is_python_file() | return | endif
+  write
+  let l:command = s:python_command()
+  if !has('terminal')
+    execute '!' . escape(l:command, '%#!')
+    return
+  endif
+  if bufexists(get(s:, 'python_buffer', -1))
+    execute 'bwipeout! ' . s:python_buffer
+  endif
+  botright let s:python_buffer = term_start([&shell, &shellcmdflag, l:command], {'term_rows': 10, 'term_name': 'python'})
+  setlocal nobuflisted
+endfunction
+function! s:show_python_command() abort
+  if !s:is_python_file() | return | endif
+  let l:command = s:python_command()
+  call setreg(s:has_clipboard ? '+' : '"', l:command)
+  echo l:command
+endfunction
+nnoremap <silent> <C-b> :call <SID>run_python()<CR>
+nnoremap <silent> <Leader>tc :call <SID>show_python_command()<CR>
+
+" A terminal below, which goes on while it is hidden
+if has('terminal')
+  function! s:toggle_terminal() abort
+    let l:buffer = get(s:, 'terminal_buffer', -1)
+    let l:window = get(win_findbuf(l:buffer), 0, 0)
+    if l:window
+      call win_gotoid(l:window)
+      hide
+    elseif bufexists(l:buffer)
+      execute 'botright 12split | buffer ' . l:buffer
+      call feedkeys('i', 'n') " back to typing
+    else
+      botright terminal ++rows=12 ++close
+      let s:terminal_buffer = bufnr('%')
+      setlocal nobuflisted bufhidden=hide
+    endif
+  endfunction
+  nnoremap <silent> <Leader>tt :call <SID>toggle_terminal()<CR>
+  tnoremap <Esc> <C-\><C-n>
+  tnoremap jk <C-\><C-n>
+  tnoremap <C-h> <C-w>h
+  tnoremap <C-j> <C-w>j
+  tnoremap <C-k> <C-w>k
+  tnoremap <C-l> <C-w>l
+else
+  " Too old for a terminal inside Vim: a shell instead of Vim, until you type exit
+  nnoremap <Leader>tt :shell<CR>
+endif
+
+" Folds: z1 to z7 close the ones from that level on, zR opens all and zM closes all
+for s:level in range(1, 7)
+  execute 'nnoremap <silent> z' . s:level . ' :<C-u>setlocal foldlevel=' . (s:level - 1) . '<CR>'
+endfor
+
+" Corrects the indentation. Vim has no formatter.
+nnoremap <silent> <Leader>lf :let b:view = winsaveview()<CR>gg=G:call winrestview(b:view)<CR>
+xnoremap <Leader>lf =
+
+" ---------------------------------------------------------------- colors
+
+" Brogrammer, from lua/user/brogrammer_colors.lua. For each: the exact color, and the nearest of 256.
+let s:colors = {
+      \ 'background': ['#0c0c0c', 232], 'gutter': ['#141414', 233], 'line': ['#1c1c1c', 234],
+      \ 'selection': ['#2e2e2f', 236], 'faint': ['#555555', 240], 'border': ['#6a6a6a', 242],
+      \ 'comment': ['#8a8a8a', 245], 'text': ['#bfc2c3', 250], 'white': ['#ffffff', 231], 'black': ['#000000', 16],
+      \ 'red': ['#e74c3c', 167], 'green': ['#2ecc71', 41], 'yellow': ['#f1c40f', 220], 'blue': ['#3498db', 68],
+      \ 'purple': ['#6c71c4', 62], 'orange': ['#e67e22', 172], 'bright_green': ['#a6e22e', 148],
+      \ 'search': ['#6f2922', 88], 'added': ['#11291b', 22], 'changed': ['#1a1b28', 17], 'changed_text': ['#292a43', 60],
+      \ }
+
+function! s:color(group, text, back, ...) abort
+  let l:style = a:0 ? a:1 : 'NONE'
+  let l:command = 'highlight ' . a:group . ' term=' . l:style . ' cterm=' . l:style . ' gui=' . l:style
+  for [l:kind, l:name] in [['fg', a:text], ['bg', a:back]]
+    let l:color = get(s:colors, l:name, ['NONE', 'NONE'])
+    let l:command .= ' gui' . l:kind . '=' . l:color[0] . ' cterm' . l:kind . '=' . l:color[1]
+  endfor
+  execute l:command
+endfunction
+
+function! s:set_colors() abort
+  for l:item in [
+        \ ['Normal', 'text', 'background'], ['CursorLine', '', 'line'], ['CursorColumn', '', 'line'],
+        \ ['LineNr', 'faint', 'gutter'], ['CursorLineNr', 'yellow', 'line', 'bold'], ['SignColumn', '', 'gutter'],
+        \ ['ColorColumn', '', 'gutter'], ['Folded', 'blue', 'line'], ['FoldColumn', 'text', 'gutter'],
+        \ ['Visual', '', 'selection'], ['Search', 'white', 'search'], ['IncSearch', 'black', 'yellow'],
+        \ ['MatchParen', 'black', 'yellow', 'bold'], ['NonText', 'faint', ''], ['EndOfBuffer', 'background', ''],
+        \ ['SpecialKey', 'faint', ''], ['Directory', 'blue', ''], ['Title', 'blue', '', 'bold'],
+        \ ['VertSplit', 'border', 'background'], ['StatusLine', 'text', 'gutter'],
+        \ ['StatusLineNC', 'comment', 'gutter'], ['StatusLineTerm', 'text', 'gutter'],
+        \ ['StatusLineTermNC', 'comment', 'gutter'], ['VimrcMode', 'black', 'bright_green', 'bold'],
+        \ ['WildMenu', 'black', 'bright_green'], ['TabLine', 'comment', 'gutter'], ['TabLineFill', '', 'gutter'],
+        \ ['TabLineSel', 'text', 'selection'], ['Pmenu', 'text', 'gutter'], ['PmenuSel', '', 'selection'],
+        \ ['PmenuSbar', '', 'gutter'], ['PmenuThumb', '', 'border'], ['QuickFixLine', '', 'line', 'bold'],
+        \ ['ErrorMsg', 'red', ''], ['WarningMsg', 'orange', ''], ['MoreMsg', 'green', ''], ['Question', 'green', ''],
+        \ ['ModeMsg', 'text', ''], ['DiffAdd', '', 'added'], ['DiffDelete', 'selection', ''],
+        \ ['DiffChange', '', 'changed'], ['DiffText', '', 'changed_text'],
+        \ ['Comment', 'comment', ''], ['String', 'yellow', ''], ['Constant', 'purple', ''], ['Number', 'purple', ''],
+        \ ['Boolean', 'purple', ''], ['Identifier', 'text', ''], ['Function', 'green', ''], ['Statement', 'red', ''],
+        \ ['Operator', 'red', ''], ['PreProc', 'red', ''], ['Type', 'blue', ''], ['Special', 'blue', ''],
+        \ ['Underlined', 'blue', '', 'underline'], ['Error', 'red', ''], ['Todo', 'black', 'yellow', 'bold'],
+        \ ]
+    call call('s:color', l:item)
+  endfor
+  highlight! link VimrcDefinition Type
+  highlight! link pythonBuiltin Type
+  highlight! link pythonDecoratorName Function
+endfunction
+
+augroup vimrc_python_colors
+  autocmd!
+  autocmd Syntax python syntax keyword VimrcDefinition def class nextgroup=pythonFunction,pythonClass skipwhite
+  autocmd Syntax python syntax keyword Boolean None True False
+augroup END
+
+set background=dark
+if has('termguicolors') && ($COLORTERM ==# 'truecolor' || $COLORTERM ==# '24bit')
+  set termguicolors
+  if &term =~# '^\(tmux\|screen\)'   " Vim only knows how to do this for xterm
+    let &t_8f = "\<Esc>[38;2;%lu;%lu;%lum"
+    let &t_8b = "\<Esc>[48;2;%lu;%lu;%lum"
+  endif
+endif
+if has('gui_running') || &t_Co >= 256
+  call s:set_colors()
+else
+  highlight link VimrcMode StatusLine
+  highlight link VimrcDefinition Statement
+endif
