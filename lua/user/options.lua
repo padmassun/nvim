@@ -19,6 +19,12 @@ vim.opt.autoindent = true -- Copy indent from current line
 -- Clipboard: yank and paste use the system clipboard. The delete and cut keys in keybinds.lua rely on this.
 vim.opt.clipboard = "unnamedplus"
 
+-- Yanked text lights up for a moment. Color: YankedText in colors/brogrammer.lua
+vim.api.nvim_create_autocmd("TextYankPost", {
+  group = vim.api.nvim_create_augroup("user_highlight_yank", { clear = true }),
+  callback = function() vim.hl.hl_op { higroup = "YankedText" } end,
+})
+
 -- Files
 vim.opt.undofile = true -- Undo still works after closing and reopening a file
 vim.opt.confirm = true -- Ask to save instead of refusing to quit

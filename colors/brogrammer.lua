@@ -28,6 +28,7 @@ local groups = {
   Search = { fg = c.white, bg = c.search },
   CurSearch = { fg = c.black, bg = c.yellow }, -- the match under the cursor
   IncSearch = { fg = c.black, bg = c.yellow },
+  YankedText = { fg = "red" }, -- lights up after a yank, see options.lua. Pure red, brighter than c.red
   MatchParen = { fg = c.black, bg = c.yellow, bold = true }, -- the bracket under the cursor and its partner
   Substitute = { fg = c.black, bg = c.green }, -- the new text while you type :s/old/new
   NonText = { fg = c.line_number },
