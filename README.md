@@ -282,6 +282,7 @@ The letter after `<Leader>` says what the keys are for: **a** is for *A*I (Claud
 | `<Leader>tt` | Show or hide a terminal. `Esc` or `jk` leaves typing mode |
 | `Ctrl+B`, `<Leader>tc` | Save and run the Python file, or copy the command that runs it |
 | `]g`, `[g`, `<Leader>gp`, `<Leader>gr` | Next and previous Git change, preview it, undo it |
+| `]]`, `[[`, `]m`, `[m` in Python | Next, previous `def` or `class`; with `m` only those that are not indented. The other way around than in Neovim (`after/ftplugin/python.lua`) |
 | `]r`, `[r` | Next, previous use of the word under the cursor. All of them are marked |
 | `]e`, `[e`, `]d`, `[d` | Next, previous error; with `d` also warnings |
 | `jk` or `jj` | Leave insert mode |
