@@ -288,6 +288,7 @@ The letter after `<Leader>` says what the keys are for: **a** is for *A*I (Claud
 | `Tab`, `Shift+Tab` on a selection | Indent, unindent it. It stays selected |
 | `q` in help, error lists and `:checkhealth` | Close the window |
 | `<Leader>u` and `w`, `s`, `n`, `g`, `r`, `h`, `d`, `a`, `m` | Switch on or off: line wrap, spell check, relative line numbers, indent lines, marked words, type hints, error messages, auto-close brackets, rendered Markdown |
+| `<Leader>m` in a Markdown file | Show it in the browser as a page that looks like a Word document (`markdown/word.css`). It follows what you type and never changes the file. `Ctrl+P` there prints it or saves a PDF, `:MarkdownPreviewStop` ends it |
 | `z1` to `z7`, `zR`, `zM` | Fold one level, open all folds, close all folds |
 
 Deleting with `d`, `D` and `C` does not change what you copied. `x` and `X` cut to the system clipboard.
