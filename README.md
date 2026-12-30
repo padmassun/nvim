@@ -332,6 +332,7 @@ projects, or in the project itself when there are no others beside it, and goes 
 | Key | Claude in Neovim |
 |---|---|
 | `Ctrl+G` | Show or hide the main Claude. Without tmux: the Claude of this Neovim |
+| Mouse wheel or click on the bar at the bottom of the popup | Change the tmux tab behind the popup. The bar of the terminal itself is hidden meanwhile, because tmux ignores the mouse outside a popup |
 | `<Leader>aG` | A Claude for only this project |
 | `<Leader>as` | Add the change under the cursor, the line or the selection to its prompt. You write the question and send it |
 | `<Leader>al` | List the files that Claude changed in this project, to accept (`a`) or deny (`d` or `r`) them. `Enter` opens the full diff, where you answer single changes. `?` shows the keys in both. With several sessions you choose one, or all merged |

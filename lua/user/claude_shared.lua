@@ -63,7 +63,6 @@ local function start()
     notify("Could not start Claude in tmux: " .. reason, vim.log.levels.ERROR)
     return nil
   end
-  tmux { "set-option", "-t", SESSION, "status", "off" } -- the popup is already inside a tmux with one
   return "started"
 end
 
@@ -80,14 +79,48 @@ local function warn_without_key()
   end
 end
 
+-- While a popup is open, tmux ignores the mouse outside it, so also on the bar with the tabs (tmux windows). So the popup
+-- gets a bar of its own that shows the tabs behind it. terminal/tmux.conf has the mouse keys for it.
+-- Returns the session behind the popup, or nil when there is none.
+local function show_tabs_in_popup()
+  local session = tmux { "display-message", "-p", "-t", vim.env.TMUX_PANE, "#{session_name}" }
+  session = session and vim.trim(session)
+  if not session or session == "" or session == SESSION then
+    tmux { "set-option", "-t", SESSION, "status", "off" }
+    return nil
+  end
+  local function tab(style)
+    return "#[range=user|#{window_index}" .. style .. "] #{window_index}:#{window_name}#{window_flags} #[norange]"
+  end
+  -- #{S:} goes through all sessions, #{W:} through the tabs of one, with a second text for the current tab
+  local tabs = "#{W:" .. tab "" .. "," .. "#[list=focus]" .. tab "#,reverse" .. "#[noreverse]#[list=on]}"
+  local bar = ("#[align=left]#[list=on]#[list=left-marker]<#[list=right-marker]>#[list=on]#{S:#{?#{==:#{session_name},%s},%s,}}#[nolist]"):format(
+    session,
+    tabs
+  )
+  tmux { "set-option", "-t", SESSION, "@popup_from", session }
+  tmux { "set-option", "-t", SESSION, "status-format[0]", bar }
+  tmux { "set-option", "-t", SESSION, "status", "on" }
+  return session
+end
+
 local function open_popup()
   warn_without_key()
+  local session = show_tabs_in_popup()
   local socket = vim.env.TMUX:match "^[^,]+"
   -- Without $TMUX, because tmux does not start inside itself otherwise
   local attach = ("env -u TMUX tmux -S %s attach-session -t %s"):format(
     vim.fn.shellescape(socket),
     vim.fn.shellescape("=" .. SESSION)
   )
+  if session then
+    -- Hides the bar behind the popup, so that there are not two. "-u" gives it back when the popup closes.
+    local set_bar = ("tmux -S %s set-option -t %s"):format(
+      vim.fn.shellescape(socket),
+      vim.fn.shellescape("=" .. session .. ":")
+    )
+    attach = ('trap "%s -u status" EXIT; %s status off; %s'):format(set_bar, set_bar, attach)
+  end
   local command = { "tmux", "display-popup", "-E", "-w", "90%", "-h", "90%", attach }
   -- Runs until the popup closes. Neovim does not wait for it.
   vim.system(command, { text = true }, function(result)
