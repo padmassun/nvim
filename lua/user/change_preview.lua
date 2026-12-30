@@ -50,6 +50,7 @@ local function find_items()
   end
   for _, item in ipairs(items) do
     item.name = "Changes"
+    item.path = item.file and item.file.path
   end
   return items
 end

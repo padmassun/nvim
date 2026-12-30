@@ -95,6 +95,7 @@ return {
     picker = {
       enabled = true,
       ui_select = true,
+      on_change = function() require("user.shown_path").refresh() end,
       win = { preview = { wo = { foldcolumn = "0" } } },
       actions = { toggle_help_list = show_keys, toggle_help_input = show_keys },
       layouts = { panels = list_layout(false), panels_narrow = list_layout(true) },

@@ -459,6 +459,9 @@ local function open(files, title, current)
   watch()
 end
 
+-- The file of the selected place, while the box is open
+function M.path() return ui and ui.selected.file.path end
+
 -- kind: one of the names in "kinds"
 function M.show(kind)
   close()

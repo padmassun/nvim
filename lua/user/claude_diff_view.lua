@@ -43,6 +43,19 @@ local function view_of_current_window()
   end
 end
 
+-- The file that is compared in this window. In the list of files it is the one under the cursor, and in a floating window
+-- over a diff, such as the help, the one of that diff.
+function M.path()
+  local view = view_of_current_window()
+  if view then return view.path end
+  local path = require("user.claude_sidebar").path()
+  if path or vim.api.nvim_win_get_config(0).relative == "" then return path end
+  local tab = vim.api.nvim_get_current_tabpage()
+  for window, other in pairs(views) do
+    if vim.api.nvim_win_is_valid(window) and vim.api.nvim_win_get_tabpage(window) == tab then return other.path end
+  end
+end
+
 -- Each change as its first line and number of lines on both sides. With 0 lines on a side, the
 -- first line is the one before the gap.
 local function changes_of(view)

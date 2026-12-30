@@ -299,6 +299,8 @@ Some things happen by themselves (`lua/user/conveniences.lua`, and one file for 
 
 - Brackets, quotes and HTML tags are closed while you type.
 - Each indent level has a line in its own color, brighter for the block with the cursor.
+- While a list, a box with places or a diff is open, the line at the bottom shows the full path of the selected or
+  compared file.
 - A file opens at the line where you left it, and saving creates missing folders.
 - Closed folds are closed again after a restart in the same folder, also when lines were added or removed in the meantime.
 - Markdown files over 0.5 MB have simpler colors and no folds, and are not rendered, because they made Neovim freeze.

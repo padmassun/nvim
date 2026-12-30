@@ -1078,6 +1078,7 @@ function M.show_history()
         return {
           text = answer .. " " .. name .. place,
           name = name,
+          path = entry.path,
           answer = answer,
           place = place,
           entry = entry,

@@ -49,6 +49,13 @@ function M.refresh()
   if current_line then vim.api.nvim_win_set_cursor(sidebar.window, { current_line, 0 }) end
 end
 
+-- The file under the cursor, when the cursor is in the list
+function M.path()
+  if not is_open() or vim.api.nvim_get_current_win() ~= sidebar.window then return nil end
+  local item = sidebar.items[vim.api.nvim_win_get_cursor(sidebar.window)[1]]
+  return item and item.path
+end
+
 -- Moves to the list of this tab page. Returns false when it has none.
 function M.focus()
   if not is_open() or vim.api.nvim_win_get_tabpage(sidebar.window) ~= vim.api.nvim_get_current_tabpage() then

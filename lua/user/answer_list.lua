@@ -4,7 +4,7 @@
 -- open {
 --   title        text, or a function that returns it
 --   items        function() that returns the list. Each item is a table with "text", which is what a search looks in,
---                and "name", the title of its preview
+--                and "name", the title of its preview. With "path", the status line shows that file
 --   format       function(item, picker) that returns how its line looks: { { text, highlight }, ... }
 --   open         function(item, close) for Enter. Call close() first when it shows something else
 --
