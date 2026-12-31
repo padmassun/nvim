@@ -1,34 +1,27 @@
 /*
- * The page of markdown-preview.nvim (lua/plugins/markdown-preview.lua), in the look of a new Word document.
- * It replaces the plugin's own markdown.css, so everything that a page needs is in here.
+ * The text of the Markdown page (<Leader>m, lua/user/markdown_page.lua), in the look of a new Word document.
+ * What is around the text is in page.css.
  */
 
 main {
   padding: 24px 0;
-  background: #e6e6e6;
+  background: var(--desk);
 }
 
-/* The sheet: A4 wide, and as long as the text */
+/* The sheet: as wide as A4 on its side, which gives tables more room, and as long as the text. Printed pages are upright. */
 #page-ctn {
   box-sizing: border-box;
-  width: 210mm;
+  width: 297mm;
   max-width: 100%;
-}
-
-#page-header {
-  padding: 0 0 8px;
-  color: #666;
-  background: none;
-  border: 0;
 }
 
 .markdown-body {
   box-sizing: border-box;
-  min-height: 297mm;
+  min-height: 210mm;
   padding: 25.4mm;
-  color: #000;
-  background: #fff;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.3);
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 1px 6px var(--shadow);
   font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif;
   font-size: 11pt;
   line-height: 1.15;
@@ -51,7 +44,7 @@ main {
 .markdown-body h5,
 .markdown-body h6 {
   margin: 12pt 0 4pt;
-  color: #2f5496;
+  color: var(--heading);
   font-family: "Calibri Light", Calibri, Carlito, "Segoe UI", Arial, sans-serif;
   font-weight: normal;
   break-after: avoid;
@@ -59,10 +52,10 @@ main {
 
 .markdown-body h1 { margin-top: 18pt; font-size: 20pt; }
 .markdown-body h2 { font-size: 16pt; }
-.markdown-body h3 { color: #1f3763; font-size: 13pt; }
+.markdown-body h3 { color: var(--small-heading); font-size: 13pt; }
 .markdown-body h4 { font-size: 11pt; font-style: italic; }
 .markdown-body h5 { font-size: 11pt; }
-.markdown-body h6 { color: #1f3763; font-size: 11pt; }
+.markdown-body h6 { color: var(--small-heading); font-size: 11pt; }
 
 .markdown-body .anchor {
   display: none;
@@ -103,24 +96,25 @@ main {
 }
 
 .markdown-body a {
-  color: #0563c1;
+  color: var(--link);
   text-decoration: underline;
 }
 
 .markdown-body blockquote {
   padding-left: 12pt;
-  color: #404040;
-  border-left: 2pt solid #bfbfbf;
+  color: var(--quote);
+  border-left: 2pt solid var(--line);
 }
 
 .markdown-body hr {
   margin: 12pt 0;
   border: 0;
-  border-top: 0.75pt solid #a6a6a6;
+  border-top: 0.75pt solid var(--line);
 }
 
 .markdown-body img {
   max-width: 100%;
+  background: var(--picture-paper); /* many have black lines and no background */
 }
 
 /* Tables, as Word's "Table Grid". Long paths wrap, so that wide ones stay on the sheet. */
@@ -132,7 +126,7 @@ main {
 .markdown-body th,
 .markdown-body td {
   padding: 2pt 5.4pt;
-  border: 0.5pt solid #000;
+  border: 0.5pt solid var(--grid);
   text-align: left;
   vertical-align: top;
 }
@@ -142,7 +136,7 @@ main {
 }
 
 .markdown-body th {
-  background: #d9e2f3;
+  background: var(--table-head);
 }
 
 .markdown-body tr {
@@ -156,17 +150,39 @@ main {
   font-size: 10pt;
 }
 
+/* Code within a text */
 .markdown-body :not(pre) > code {
-  padding: 0 2pt;
-  background: #f2f2f2;
+  padding: 0 3pt;
+  color: var(--word-code);
+  background: var(--word-code-paper);
+  border: 0.5pt solid var(--word-code-line);
+  border-radius: 3pt;
+  box-decoration-break: clone; /* a border around each part when it wraps */
+  -webkit-box-decoration-break: clone;
+}
+
+.markdown-body a code {
+  color: inherit;
 }
 
 .markdown-body pre {
   padding: 6pt;
-  background: #f2f2f2;
-  border: 0.5pt solid #bfbfbf;
+  background: var(--code-paper);
+  border: 0.5pt solid var(--line);
   white-space: pre-wrap;
 }
+
+/* The colors of code, as in Visual Studio */
+.hljs-comment, .hljs-quote { color: var(--comment); }
+.hljs-keyword, .hljs-literal, .hljs-selector-tag, .hljs-tag, .hljs-name, .hljs-built_in { color: var(--keyword); }
+.hljs-string, .hljs-regexp, .hljs-meta .hljs-string { color: var(--string); }
+.hljs-title, .hljs-section { color: var(--function); }
+.hljs-title.class_, .hljs-type { color: var(--class); }
+.hljs-number { color: var(--number); }
+.hljs-attr, .hljs-attribute, .hljs-variable, .hljs-property, .hljs-template-variable { color: var(--variable); }
+.hljs-meta { color: var(--meta); }
+.hljs-addition { background: var(--added); }
+.hljs-deletion { background: var(--deleted); }
 
 /* Ctrl+P in the browser: only the text, on sheets with Word's margins */
 @page {
@@ -182,10 +198,6 @@ main {
 
   #page-ctn {
     width: auto;
-  }
-
-  #page-header {
-    display: none;
   }
 
   .markdown-body {

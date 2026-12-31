@@ -1,0 +1,330 @@
+/*
+ * The parts of the Markdown page around the text: the bar at the top, the file tree, and what you see while you edit.
+ * The text itself is in word.css.
+ */
+
+html {
+  scroll-padding: 52px 0 12px; /* a heading that you go to stays below the bar */
+}
+
+body {
+  margin: 0;
+  color: var(--panel-text);
+  background: var(--desk);
+  font: 14px "Segoe UI", system-ui, sans-serif;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+/* The bar at the top */
+#page-bar {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 12px;
+  color: #fff;
+  background: var(--bar);
+}
+
+#page-bar button {
+  padding: 4px 12px;
+  color: inherit;
+  background: none;
+  border: 1px solid #ffffff80;
+  border-radius: 3px;
+}
+
+#page-bar button:hover:enabled {
+  background: #ffffff30;
+}
+
+#page-bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#page-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#page-state.unsaved,
+#page-state.problem {
+  padding: 2px 8px;
+  color: #000;
+  background: #ffd966;
+  border-radius: 3px;
+}
+
+#page-state.problem {
+  color: #fff;
+  background: #c00000;
+}
+
+/* The file tree */
+#page-tree {
+  position: fixed;
+  z-index: 1;
+  top: 40px;
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: 270px;
+  padding: 8px;
+  overflow: auto;
+  background: var(--panel);
+  border-right: 1px solid var(--panel-line);
+}
+
+main {
+  margin-left: 270px;
+}
+
+.without-tree main {
+  margin-left: 0;
+}
+
+.without-tree #page-tree {
+  display: none;
+}
+
+#page-tree h2 {
+  margin: 4px 6px 8px;
+  font-size: 13px;
+}
+
+#page-tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#page-tree ul ul {
+  padding-left: 14px;
+}
+
+#page-tree button {
+  display: block;
+  width: 100%;
+  padding: 3px 6px 3px 20px;
+  color: var(--panel-text);
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  overflow-wrap: anywhere; /* the end of a long name is often what differs */
+  text-align: left;
+}
+
+#page-tree button:hover {
+  background: var(--panel-hover);
+}
+
+#page-tree button[aria-current] {
+  color: #fff;
+  background: var(--bar);
+}
+
+#page-tree button[aria-expanded]::before {
+  display: inline-block;
+  width: 14px;
+  margin-left: -14px;
+  content: "▸";
+}
+
+#page-tree button[aria-expanded="true"]::before {
+  content: "▾";
+}
+
+#page-tree button.unsaved::after {
+  color: var(--unsaved);
+  content: " ●";
+}
+
+#page-tree button[aria-current].unsaved::after {
+  color: #ffd966;
+}
+
+/* The sheet is in the middle of the space beside the tree */
+#page-ctn {
+  margin: 0 auto;
+}
+
+.block {
+  display: contents;
+}
+
+.markdown-body > .block:first-child > :first-child {
+  margin-top: 0;
+}
+
+/* What you can click */
+[data-column]:hover,
+[data-text]:hover {
+  outline: 1px solid var(--hover);
+  outline-offset: 1px;
+}
+
+[data-text],
+[data-column] {
+  cursor: text;
+}
+
+[data-box] {
+  cursor: pointer;
+}
+
+.markdown-body textarea {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: inherit;
+  background: var(--field);
+  border: 0;
+  outline: 2px solid var(--accent);
+  font: inherit;
+  line-height: inherit;
+  resize: none;
+}
+
+.markdown-body .block > textarea,
+.markdown-body li > textarea,
+.markdown-body blockquote > textarea {
+  margin: 4pt 0 8pt;
+  padding: 4pt;
+}
+
+.markdown-body textarea.code {
+  font: 10pt Consolas, "Cascadia Mono", "Liberation Mono", monospace;
+}
+
+.markdown-body .diagram {
+  margin: 0 0 8pt;
+  text-align: center;
+}
+
+.markdown-body .diagram pre {
+  text-align: left;
+}
+
+.markdown-body .diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.markdown-body .problem {
+  color: var(--problem);
+  white-space: pre-wrap;
+}
+
+#page-row-tools {
+  position: absolute;
+  display: flex;
+  gap: 2px;
+  padding: 4px 4px 4px 2px;
+  transform: translateY(-50%);
+}
+
+#page-row-tools button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--accent);
+  background: var(--paper);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+}
+
+#page-delete-row:hover {
+  color: #fff !important;
+  background: #c00000 !important;
+}
+
+/* Messages and the question */
+#page-message {
+  position: fixed;
+  z-index: 3;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  gap: 12px;
+  align-items: start;
+  max-width: 480px;
+  max-height: 50vh;
+  padding: 12px 16px;
+  overflow: auto;
+  background: var(--paper);
+  border-left: 5px solid #c00000;
+  box-shadow: 0 2px 12px var(--shadow);
+  white-space: pre-wrap;
+}
+
+#page-message button {
+  color: inherit;
+  background: none;
+  border: 0;
+  font-size: 18px;
+}
+
+#page-question {
+  color: var(--panel-text);
+  background: var(--paper);
+  padding: 16px 20px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+}
+
+#page-question p {
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+
+#page-question button {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 12px;
+  color: inherit;
+  background: var(--choice);
+  border: 1px solid var(--panel-line);
+  border-radius: 3px;
+  text-align: left;
+}
+
+#page-question button:hover,
+#page-question button:focus {
+  background: var(--choice-active);
+  border-color: var(--accent);
+}
+
+@media print {
+  body {
+    background: none;
+  }
+
+  #page-bar,
+  #page-tree,
+  #page-row-tools,
+  #page-message {
+    display: none !important;
+  }
+
+  main {
+    margin: 0 !important;
+  }
+}

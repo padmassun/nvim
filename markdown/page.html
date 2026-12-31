@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width">
+    <title>Markdown</title>
+    <link rel="icon" href="data:,">
+    <script src="assets/theme.js"></script>
+    <link rel="stylesheet" href="assets/colors.css">
+    <link rel="stylesheet" href="assets/word.css">
+    <link rel="stylesheet" href="assets/page.css">
+    <script defer src="assets/libraries/markdown-it/markdown-it.min.js"></script>
+    <script defer src="assets/libraries/highlight/highlight.min.js"></script>
+    <script defer src="assets/libraries/highlight/powershell.min.js"></script>
+    <script defer src="assets/edits.js"></script>
+    <script defer src="assets/draw.js"></script>
+    <script defer src="assets/page.js"></script>
+  </head>
+  <body>
+    <header id="page-bar">
+      <button id="page-tree-button" title="Show or hide the files">☰</button>
+      <span id="page-name"></span>
+      <span id="page-state" role="status"></span>
+      <button id="page-theme"></button>
+      <button id="page-save" title="Ctrl+S">Save</button>
+    </header>
+    <nav id="page-tree" aria-label="Files"></nav>
+    <main>
+      <div id="page-ctn">
+        <section id="page-text" class="markdown-body"></section>
+      </div>
+    </main>
+    <div id="page-row-tools" hidden>
+      <button id="page-add-row" title="Add a row below">+</button>
+      <button id="page-delete-row" title="Delete this row">×</button>
+    </div>
+    <div id="page-message" role="alert" hidden><span></span><button title="Close">×</button></div>
+    <dialog id="page-question">
+      <p>Where do you want to make your changes?</p>
+      <button value="this">In this file</button>
+      <button value="copy">In a new copy: <b></b></button>
+      <button value="">Cancel</button>
+    </dialog>
+  </body>
+</html>

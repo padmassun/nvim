@@ -290,7 +290,7 @@ The letter after `<Leader>` says what the keys are for: **a** is for *A*I (Claud
 | `Tab`, `Shift+Tab` on a selection | Indent, unindent it. It stays selected |
 | `q` in help, error lists and `:checkhealth` | Close the window |
 | `<Leader>u` and `w`, `s`, `n`, `g`, `r`, `h`, `d`, `a`, `m` | Switch on or off: line wrap, spell check, relative line numbers, indent lines, marked words, type hints, error messages, auto-close brackets, rendered Markdown |
-| `<Leader>m` in a Markdown file | Show it in the browser as a page that looks like a Word document (`markdown/word.css`). It follows what you type and never changes the file. `Ctrl+P` there prints it or saves a PDF, `:MarkdownPreviewStop` ends it |
+| `<Leader>m` in a Markdown file | Open it in the browser as a page that looks like a Word document, to fill in tables and edit it. See [Markdown in the browser](#markdown-in-the-browser) |
 | `z1` to `z7`, `zR`, `zM` | Fold one level, open all folds, close all folds |
 
 Deleting with `d`, `D` and `C` does not change what you copied. `x` and `X` cut to the system clipboard.
@@ -314,6 +314,30 @@ plugins and of Neovim.
 After a change, save the file and run `:Reload`. It starts Neovim again by itself, so that every change counts, and
 brings your files back. The file tree and terminals are closed. The Claude in tmux keeps running. For one inside Neovim
 it asks first: that one ends, and `Ctrl+G` then continues its last conversation.
+
+## Markdown in the browser
+
+`<Leader>m` opens the Markdown file as a page that you can edit. It works offline, on Linux, WSL and Windows, and
+needs no other program: Neovim is the web server, and the libraries are in `markdown/libraries/`.
+
+| On the page | What it does |
+|---|---|
+| Click a table cell | Fill it in. `Tab` and `Shift+Tab` go to the next and previous cell, `Enter` to the one below, `Shift+Enter` starts a new line, `Esc` cancels |
+| `+` and `×` beside a table row | Add a row below, delete the row |
+| Click a check box | Tick it |
+| Click other text or code | Edit its Markdown. A click elsewhere or `Ctrl+Enter` keeps it, `Esc` cancels. Click below the text to add some |
+| `Ctrl+S`, `Ctrl+Z`, `Ctrl+Y` | Save the file, undo, redo |
+| `Ctrl`+click a link | Open it, also another Markdown file of the project |
+| The files on the left | Open another file. `●` has unsaved changes, `☰` hides the list |
+| `☾` or `☀` | Dark or light page. It starts as your system, and remembers what you choose. Prints are always light |
+| `Ctrl+P` | Print it, or save a PDF |
+
+- Changes appear at once on both sides, also when they are not saved: what you type in Neovim is on the page, and what
+  you fill in on the page can be undone with `u` in Neovim.
+- At the first change of a file, the page asks whether to change this file or a new copy with the date in its name.
+- The page only works while that Neovim is open, and only on this computer.
+- The look of the text is in `markdown/word.css`, and the colors are in `markdown/colors.css`. To test a change: `node markdown/test/edits_test.js` and
+  `nvim --clean --headless -l markdown/test/server_test.lua`.
 
 ## Working on several projects
 

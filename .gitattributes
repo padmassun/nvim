@@ -1,0 +1,3 @@
+# The bundled libraries stay as they were downloaded, also on Windows
+markdown/libraries/** -text
+markdown/libraries/download.sh text eol=lf
