@@ -59,6 +59,14 @@ keymap(
 keymap({ "n", "x" }, "<C-LeftDrag>", "<Nop>", { desc = "Nothing, part of Ctrl+click" })
 keymap({ "n", "x" }, "<C-LeftRelease>", "<LeftRelease>", { desc = "End of Ctrl+click" })
 
+-- Click on a name: show its documentation in a popup, like K
+keymap(
+  "n",
+  "<LeftRelease>",
+  "<LeftRelease><Cmd>lua require('user.language_servers').hover_click()<CR>",
+  { desc = "Documentation of word" }
+)
+
 -- Move selected lines up/down
 keymap("v", "<A-d>", ":m '>+1<CR>gv=gv", { desc = "Move selection down" })
 keymap("v", "<A-e>", ":m '<-2<CR>gv=gv", { desc = "Move selection up" })

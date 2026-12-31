@@ -129,6 +129,13 @@ end
 local keys = {
   { "n", "K", vim.lsp.buf.hover, "Documentation of word", "textDocument/hover" },
   { "n", "gd", show "definition", "Go to definition", "textDocument/definition" },
+  {
+    "n",
+    "<Leader>ll",
+    function() require("user.peek_definition").show() end,
+    "[L]ist definition",
+    "textDocument/definition",
+  },
   { "n", "gy", show "type_definition", "Go to the type", "textDocument/typeDefinition" },
   { "n", "gI", show "implementation", "Go to implementation", "textDocument/implementation" },
   { "n", "gD", show "declaration", "Go to declaration", "textDocument/declaration" },
@@ -161,14 +168,38 @@ local function set_keys(event)
   end
 end
 
--- Ctrl+click, after the cursor went to the click. Only for a click on a letter: not beside the text or on a status line.
-function M.follow_click()
+-- After the cursor went to the click. Only for a click on a letter: not beside the text or on a status line.
+local function is_click_on_code(method)
   local mouse, window = vim.fn.getmousepos(), vim.api.nvim_get_current_win()
-  if mouse.winid ~= window or mouse.line ~= vim.api.nvim_win_get_cursor(window)[1] then return end
-  if mouse.wincol <= vim.fn.getwininfo(window)[1].textoff then return end
-  if mouse.column > #vim.api.nvim_get_current_line() then return end
-  local can_follow = #vim.lsp.get_clients { bufnr = 0, method = "textDocument/definition" } > 0
-  if can_follow then require("user.code_places").show "definition" end
+  if mouse.winid ~= window or mouse.line ~= vim.api.nvim_win_get_cursor(window)[1] then return false end
+  if mouse.wincol <= vim.fn.getwininfo(window)[1].textoff then return false end
+  if mouse.column > #vim.api.nvim_get_current_line() then return false end
+  return #vim.lsp.get_clients { bufnr = 0, method = method } > 0
+end
+
+-- Ctrl+click
+function M.follow_click()
+  if is_click_on_code "textDocument/definition" then require("user.code_places").show "definition" end
+end
+
+local DOUBLE_CLICK_TIME = 300 -- in milliseconds
+local last_click = 0
+
+-- A click, when the button is released: the popup of K, but a second click does not go into it.
+-- Waits first: a double click selects the word, and a drag selects text.
+function M.hover_click()
+  last_click = last_click + 1
+  if not is_click_on_code "textDocument/hover" then return end
+  local click, window, buffer = last_click, vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+  local cursor = vim.api.nvim_win_get_cursor(window)
+  local letter = vim.api.nvim_get_current_line():sub(cursor[2] + 1, cursor[2] + 1)
+  if not letter:match "[%w_\128-\255]" then return end
+  vim.defer_fn(function()
+    if click ~= last_click or vim.fn.mode() ~= "n" then return end
+    if vim.api.nvim_get_current_win() ~= window or vim.api.nvim_get_current_buf() ~= buffer then return end
+    if not vim.deep_equal(vim.api.nvim_win_get_cursor(window), cursor) then return end
+    vim.lsp.buf.hover { silent = true, focus = false }
+  end, DOUBLE_CLICK_TIME)
 end
 
 -- Also called for one server after it was installed: files that are already open get it too

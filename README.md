@@ -277,7 +277,8 @@ The letter after `<Leader>` says what the keys are for: **a** is for *A*I (Claud
 | `Ctrl+S` | Save |
 | `<Leader>c`, `<Leader>q`, `<Leader>Q` | Close the file, the window, Neovim |
 | `gd`, `gy`, `gI`, `<Leader>lR` | Go to the definition, the type, the implementation, all uses |
-| `<Leader>lr`, `<Leader>la`, `K` | Rename with a preview, suggested fixes, documentation |
+| `<Leader>ll` | Show the code of the function or class under the cursor in a popup like that of `K`. `<Leader>ll` again goes into it to scroll, `q` closes it there |
+| `<Leader>lr`, `<Leader>la`, `K` | Rename with a preview, suggested fixes, documentation. A click on a name also shows its documentation |
 | `<Leader>lf`, `Ctrl+Shift+I` | Format the file or the selection. Closed folds stay closed. Nothing is formatted on save |
 | `<Leader>tt` | Show or hide a terminal. `Esc` or `jk` leaves typing mode |
 | `Ctrl+B`, `<Leader>tc` | Save and run the Python file, or copy the command that runs it |
