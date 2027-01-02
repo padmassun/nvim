@@ -1,5 +1,5 @@
--- <Leader>m shows a Markdown file in the browser as a page that looks like a Word document, where you can fill in tables,
--- tick boxes and edit text. Neovim is the web server (web_server.lua). The page itself is in the folder "markdown": it
+-- <Leader>m shows a Markdown file in the browser as a page in the colors of Neovim, where you can fill in tables, tick boxes
+-- and edit text. Neovim is the web server (web_server.lua). The page itself is in the folder "markdown": it
 -- draws the text, and works out which lines an edit changes. Here those lines are replaced in the open file, and each
 -- change in Neovim is sent to the page, also when it is not saved.
 
@@ -321,6 +321,22 @@ local function read_file(path)
   return content
 end
 
+-- brogrammer_colors.lua as variables for the page: "red" is "--theme-red", and "ui.dim_text" is "--theme-ui-dim-text"
+local function theme_colors()
+  local lines = {}
+  local function add(colors, start)
+    for name, color in vim.spairs(colors) do
+      if type(color) == "table" then
+        add(color, start .. name .. "-")
+      elseif type(color) == "string" then
+        table.insert(lines, ("  %s%s: %s;"):format(start, name:gsub("_", "-"), color))
+      end
+    end
+  end
+  add(require "user.brogrammer_colors", "--theme-")
+  return ":root {\n" .. table.concat(lines, "\n") .. "\n}\n"
+end
+
 local function send_asset(name, connection)
   local content_type = ASSET_TYPES[ending_of(name)]
   if not content_type or name:find("..", 1, true) or name:find "[\\:]" then refuse(404, "Not found") end
@@ -358,6 +374,8 @@ local function answer(request, connection)
     return connection.send(302, "text/plain", "", { "Location: " .. target, "Cache-Control: no-store" })
   elseif path == "page" then
     return send_asset("page.html", connection)
+  elseif path == "assets/theme-colors.css" then
+    return connection.send(200, ASSET_TYPES.css, theme_colors())
   elseif path:find "^assets/" then
     return send_asset(path:sub(#"assets/" + 1), connection)
   elseif path == "describe" then

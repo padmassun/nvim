@@ -1,0 +1,102 @@
+/*
+ * Tokyo Night, by Folke Lemaitre: https://github.com/folke/tokyonight.nvim (Apache License 2.0). "Night" and "Day".
+ * Some of the light colors are darker than in the original, to be readable as text.
+ */
+
+:root[data-theme="tokyonight"] {
+  --background: #e1e2e7;
+  --text: #3760bf;
+  --red: #b01e49;
+  --green: #4a6230;
+  --yellow: #705632;
+  --blue: #215aa8;
+  --purple: #7143b2;
+  --magenta: #703eb2;
+  --orange: #8e4a00;
+  --teal: #0d6856;
+  --cyan: #006385;
+  --light-blue: #136472;
+  --pale-blue: #00647b;
+  --mint: #31635c;
+  --comment: #545a74;
+  --added: #b7ced5;
+  --removed: #dababe;
+  --code: #d0d5e3;
+  --word-code: #c4c8da;
+  --field: #c4c8da;
+  --panel: #d0d5e3;
+  --panel-text: #4c5989;
+  --panel-border: #a8aecb;
+  --panel-selected: #b7c1e3;
+  --folder: #215aa8;
+  --unsaved: #8e4a00;
+
+  --level-1: var(--blue);
+  --level-2: var(--yellow);
+  --level-3: var(--green);
+  --level-4: var(--teal);
+  --level-5: var(--magenta);
+  --level-6: var(--purple);
+  --strong: inherit;
+  --emphasis: inherit;
+  --link: var(--teal);
+  --link-line: var(--teal);
+  --marker: var(--orange);
+  --quote: var(--text);
+  --rule: var(--orange);
+  --table-head: var(--red);
+  --table-head-line: var(--red);
+  --table-line: var(--orange);
+  --word-code-text: var(--blue);
+  --code-keyword: var(--purple);
+  --code-definition: var(--magenta);
+  --code-function: var(--blue);
+  --code-class: var(--magenta);
+  --code-string: var(--green);
+  --code-builtin: var(--light-blue);
+  --code-type: var(--light-blue);
+  --code-number: var(--orange);
+  --code-constant: var(--orange);
+  --code-parameter: var(--yellow);
+  --code-self: var(--red);
+  --code-decorator: var(--cyan);
+  --code-property: var(--mint);
+  --code-key: var(--mint);
+  --code-tag: var(--light-blue);
+  --code-comment: var(--comment);
+  --code-documentation: var(--yellow);
+  --accent: var(--blue);
+  --saved: var(--green);
+  --problem: var(--red);
+}
+
+@media screen {
+  :root[data-theme="tokyonight"][data-mode="dark"] {
+    --background: #1a1b26;
+    --text: #c0caf5;
+    --red: #f7768e;
+    --green: #9ece6a;
+    --yellow: #e0af68;
+    --blue: #7aa2f7;
+    --purple: #9d7cd8;
+    --magenta: #bb9af7;
+    --orange: #ff9e64;
+    --teal: #1abc9c;
+    --cyan: #7dcfff;
+    --light-blue: #2ac3de;
+    --pale-blue: #89ddff;
+    --mint: #73daca;
+    --comment: #565f89;
+    --added: #243e4a;
+    --removed: #4a272f;
+    --code: #16161e;
+    --word-code: #414868;
+    --field: #292e42;
+    --panel: #16161e;
+    --panel-text: #a9b1d6;
+    --panel-border: #3b4261;
+    --panel-selected: #283457;
+    --folder: #7aa2f7;
+    --unsaved: #ff9e64;
+  }
+}

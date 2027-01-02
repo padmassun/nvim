@@ -1,0 +1,91 @@
+/*
+ * Brogrammer, as rendered Markdown in Neovim. The dark colors are those of lua/user/brogrammer_colors.lua: Neovim makes
+ * the "--theme-" ones from it. The light ones are the same colors, darker to be readable on white.
+ */
+
+:root[data-theme="brogrammer"] {
+  --background: #fff;
+  --text: #24292b;
+  --red: #c0392b;
+  --green: #1b7f46;
+  --yellow: #8a6d00;
+  --blue: #1f6fa8;
+  --purple: #565bb0;
+  --orange: #b4560b;
+  --comment: #6b6b6b;
+  --added: #d8f5e3;
+  --removed: #fbdfdb;
+  --code: #f5f5f5;
+  --word-code: #ececec;
+  --field: #eef5fb;
+  --panel: #f3f3f3;
+  --panel-text: #333;
+  --panel-border: #c8c8c8;
+  --panel-selected: #dcdcdc;
+  --folder: #1f6fa8;
+  --unsaved: #b4560b;
+
+  --level-1: var(--red);
+  --level-2: var(--orange);
+  --level-3: var(--yellow);
+  --level-4: var(--green);
+  --level-5: var(--blue);
+  --level-6: var(--purple);
+  --heading: var(--green);
+  --strong: var(--green);
+  --emphasis: var(--green);
+  --link: var(--yellow);
+  --link-line: var(--blue);
+  --marker: var(--blue);
+  --quote: var(--yellow);
+  --rule: var(--orange);
+  --table-head: var(--green);
+  --table-head-line: var(--blue);
+  --table-line: var(--purple);
+  --word-code-text: var(--red);
+  --code-keyword: var(--red);
+  --code-definition: var(--blue);
+  --code-function: var(--green);
+  --code-class: var(--green);
+  --code-string: var(--yellow);
+  --code-builtin: var(--blue);
+  --code-type: var(--blue);
+  --code-number: var(--purple);
+  --code-constant: var(--purple);
+  --code-parameter: var(--orange);
+  --code-self: var(--orange);
+  --code-decorator: var(--orange);
+  --code-property: var(--green);
+  --code-key: var(--yellow);
+  --code-tag: var(--red);
+  --code-comment: var(--comment);
+  --code-documentation: var(--comment);
+  --accent: var(--blue);
+  --saved: var(--green);
+  --problem: var(--red);
+}
+
+@media screen {
+  :root[data-theme="brogrammer"][data-mode="dark"] {
+    --background: var(--theme-background);
+    --text: var(--theme-text);
+    --red: var(--theme-red);
+    --green: var(--theme-green);
+    --yellow: var(--theme-yellow);
+    --blue: var(--theme-blue);
+    --purple: var(--theme-purple);
+    --orange: var(--theme-orange);
+    --comment: var(--theme-comment);
+    --added: var(--theme-added);
+    --removed: var(--theme-removed);
+    --code: var(--theme-ui-background);
+    --word-code: var(--theme-ui-selected);
+    --field: var(--theme-current-line);
+    --panel: var(--theme-ui-background);
+    --panel-text: var(--theme-ui-text);
+    --panel-border: var(--theme-line-number);
+    --panel-selected: var(--theme-ui-selected);
+    --folder: var(--theme-ui-blue);
+    --unsaved: var(--theme-ui-orange);
+  }
+}

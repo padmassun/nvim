@@ -4,14 +4,14 @@
 Before Claude asks a question, before it presents a plan and when it stops, every plan that changed is saved as a new
 version. Neovim shows what changed between two versions (lua/user/plan_changes.lua, <Leader>ap).
 
-A plan is a Markdown file directly in a folder "plans": in ~/.claude, in the folder of this session, or in a folder of
-~/.claude/review-folders. Outside ~/.claude it needs the heading "## Change log", so that other documents there are left
+A plan is a Markdown file in a folder "plans": in ~/.claude, in the folder of this session, or in a folder of
+~/.claude/review-folders. It may also be one folder deeper (plans/subject/name.md), except in "archive". Outside ~/.claude it needs the heading "## Change log", so that other documents there are left
 alone. The last row of the table under that heading becomes the name of the version.
 
 Copy: a plan in ~/.claude/plans with the line
     **Copy:** `~/some/project/plans/name.md`
 is also written to that file, because Claude may only write its own plan file while it plans. The copy has to be in a
-folder "plans" too. It is never written over changes that somebody else made in it.
+folder "plans" or one folder below it. It is never written over changes that somebody else made in it.
 
 Layout: ~/.cache/claude-plans/<hash of the path>/plan.json, and 0001.md, 0001.json, 0002.md ... for the versions.
 It never blocks Claude: on any problem it prints the reason to stderr.
@@ -88,6 +88,12 @@ def add_version(plan, text, name=None, saved=None):
     return True
 
 
+def is_plans_folder(folder):
+    """True for a folder "plans" and for a folder directly in it, except "archive"."""
+    parent, name = os.path.split(folder)
+    return name == "plans" or (os.path.basename(parent) == "plans" and name != "archive")
+
+
 def write_copy(plan, text):
     """Writes the copy that the plan names. Returns a message when that was not possible."""
     match = COPY_LINE.search(text)
@@ -96,7 +102,7 @@ def write_copy(plan, text):
     target = os.path.realpath(os.path.expanduser(match.group(1)))
     if target == plan:
         return None
-    if os.path.basename(os.path.dirname(target)) != "plans" or not os.path.isdir(os.path.dirname(target)):
+    if not is_plans_folder(os.path.dirname(target)) or not os.path.isdir(os.path.dirname(target)):
         return f"The plan was not copied, because this is not in an existing folder named plans: {target}"
     current = read_text(target)
     if current == text:
@@ -118,7 +124,12 @@ def plans_of(call):
             folders.append(plans)
     found = []
     for folder in folders:
-        for path in glob.glob(os.path.join(glob.escape(folder), "*.md")):
+        paths = glob.glob(os.path.join(glob.escape(folder), "*.md"))
+        if folder != folders[0]:
+            paths += glob.glob(os.path.join(glob.escape(folder), "*", "*.md"))
+        for path in paths:
+            if not is_plans_folder(os.path.dirname(path)):
+                continue
             try:
                 is_recent = os.path.getmtime(path) > time.time() - RECENT_SECONDS
             except OSError:

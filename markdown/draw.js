@@ -48,7 +48,11 @@
 
   const color = remember((code, language) => {
     if (!window.hljs.getLanguage(language)) return escape(code);
-    return window.hljs.highlight(code, { language, ignoreIllegals: true }).value;
+    const html = window.hljs.highlight(code, { language, ignoreIllegals: true }).value;
+    // Two things that Neovim colors in another way than other keywords and texts
+    return html
+      .replace(/hljs-keyword(?=">(def|class|function|lambda|local function)<)/g, "definition")
+      .replace(/(^|\n)([ \t]*<span class=")hljs-string(?=">(&quot;&quot;&quot;|&#x27;&#x27;&#x27;))/g, "$1$2documentation");
   });
 
   const formula = remember((source, kind) =>
@@ -158,12 +162,13 @@
   rules.box = (tokens, i, options, env) =>
     `<input type="checkbox"${tokens[i].is_ticked ? " checked" : ""}${places_of(tokens[i], env.first_line)}>`;
 
-  const code_box = (token, env, html) => `<pre${places_of(token, env.first_line)}><code>${html}</code></pre>\n`;
+  const code_box = (token, env, html, language = "text") =>
+    `<pre${places_of(token, env.first_line)}><code class="language-${escape(language)}">${html}</code></pre>\n`;
   rules.code_block = (tokens, i, options, env) => code_box(tokens[i], env, escape(tokens[i].content));
   rules.fence = (tokens, i, options, env) => {
     const token = tokens[i];
     const language = token.info.trim().split(/\s+/)[0].toLowerCase();
-    if (language !== "mermaid") return code_box(token, env, color(token.content, language));
+    if (language !== "mermaid") return code_box(token, env, color(token.content, language), language);
     const place = places_of(token, env.first_line);
     return `<div class="diagram"${place}><pre><code>${escape(token.content)}</code></pre></div>\n`;
   };

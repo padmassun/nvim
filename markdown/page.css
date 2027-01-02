@@ -1,7 +1,28 @@
 /*
  * The parts of the Markdown page around the text: the bar at the top, the file tree, and what you see while you edit.
- * The text itself is in word.css.
+ * The text itself is in text.css, and the colors are in the folder "themes".
  */
+
+/* Transparent pictures often have black lines */
+.markdown-body img {
+  background: var(--picture-paper);
+}
+
+:root {
+  color-scheme: light;
+}
+
+@media screen {
+  :root[data-mode="dark"] {
+    --picture-paper: #fff;
+    color-scheme: dark;
+  }
+
+  /* Diagrams are drawn for white paper. This swaps light and dark, and keeps the kind of color. */
+  :root[data-mode="dark"] .diagram svg {
+    filter: invert(0.87) hue-rotate(180deg);
+  }
+}
 
 html {
   scroll-padding: 52px 0 12px; /* a heading that you go to stays below the bar */
@@ -10,7 +31,7 @@ html {
 body {
   margin: 0;
   color: var(--panel-text);
-  background: var(--desk);
+  background: var(--background);
   font: 14px "Segoe UI", system-ui, sans-serif;
 }
 
@@ -18,7 +39,8 @@ body {
   display: none !important;
 }
 
-button {
+button,
+select {
   font: inherit;
   cursor: pointer;
 }
@@ -34,20 +56,30 @@ button {
   box-sizing: border-box;
   height: 40px;
   padding: 0 12px;
-  color: #fff;
-  background: var(--bar);
+  color: var(--panel-text);
+  background: var(--panel);
+  border-bottom: 1px solid var(--panel-border);
 }
 
-#page-bar button {
+#page-bar :is(button, select) {
   padding: 4px 12px;
   color: inherit;
   background: none;
-  border: 1px solid #ffffff80;
+  border: 1px solid var(--panel-border);
   border-radius: 3px;
 }
 
-#page-bar button:hover:enabled {
-  background: #ffffff30;
+#page-bar :is(button, select):hover:enabled {
+  background: var(--panel-selected);
+}
+
+#page-bar select {
+  padding: 4px 6px;
+}
+
+#page-bar option {
+  color: var(--panel-text);
+  background: var(--panel);
 }
 
 #page-bar button:disabled {
@@ -62,17 +94,19 @@ button {
   white-space: nowrap;
 }
 
-#page-state.unsaved,
-#page-state.problem {
-  padding: 2px 8px;
-  color: #000;
-  background: #ffd966;
-  border-radius: 3px;
+#page-state {
+  color: var(--saved);
+}
+
+#page-state.unsaved {
+  color: var(--unsaved);
 }
 
 #page-state.problem {
+  padding: 2px 8px;
   color: #fff;
-  background: #c00000;
+  background: #c0392b;
+  border-radius: 3px;
 }
 
 /* The file tree */
@@ -87,7 +121,7 @@ button {
   padding: 8px;
   overflow: auto;
   background: var(--panel);
-  border-right: 1px solid var(--panel-line);
+  border-right: 1px solid var(--panel-border);
 }
 
 main {
@@ -130,15 +164,16 @@ main {
 }
 
 #page-tree button:hover {
-  background: var(--panel-hover);
+  background: color-mix(in srgb, var(--panel-selected) 50%, var(--panel));
 }
 
 #page-tree button[aria-current] {
-  color: #fff;
-  background: var(--bar);
+  font-weight: bold;
+  background: var(--panel-selected);
 }
 
 #page-tree button[aria-expanded]::before {
+  color: var(--folder);
   display: inline-block;
   width: 14px;
   margin-left: -14px;
@@ -154,11 +189,7 @@ main {
   content: " ●";
 }
 
-#page-tree button[aria-current].unsaved::after {
-  color: #ffd966;
-}
-
-/* The sheet is in the middle of the space beside the tree */
+/* The text is in the middle of the space beside the tree */
 #page-ctn {
   margin: 0 auto;
 }
@@ -174,7 +205,7 @@ main {
 /* What you can click */
 [data-column]:hover,
 [data-text]:hover {
-  outline: 1px solid var(--hover);
+  outline: 1px solid color-mix(in srgb, var(--accent) 60%, var(--background));
   outline-offset: 1px;
 }
 
@@ -245,14 +276,14 @@ main {
   height: 24px;
   padding: 0;
   color: var(--accent);
-  background: var(--paper);
+  background: var(--panel);
   border: 1px solid var(--accent);
   border-radius: 3px;
 }
 
 #page-delete-row:hover {
   color: #fff !important;
-  background: #c00000 !important;
+  background: #c0392b !important;
 }
 
 /* Messages and the question */
@@ -268,9 +299,10 @@ main {
   max-height: 50vh;
   padding: 12px 16px;
   overflow: auto;
-  background: var(--paper);
-  border-left: 5px solid #c00000;
-  box-shadow: 0 2px 12px var(--shadow);
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-left: 5px solid var(--problem);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
   white-space: pre-wrap;
 }
 
@@ -283,7 +315,7 @@ main {
 
 #page-question {
   color: var(--panel-text);
-  background: var(--paper);
+  background: var(--panel);
   padding: 16px 20px;
   border: 1px solid var(--accent);
   border-radius: 4px;
@@ -300,19 +332,23 @@ main {
   margin-top: 6px;
   padding: 8px 12px;
   color: inherit;
-  background: var(--choice);
-  border: 1px solid var(--panel-line);
+  background: var(--background);
+  border: 1px solid var(--panel-border);
   border-radius: 3px;
   text-align: left;
 }
 
 #page-question button:hover,
 #page-question button:focus {
-  background: var(--choice-active);
+  background: var(--panel-selected);
   border-color: var(--accent);
 }
 
 @media print {
+  :root {
+    --background: #fff !important; /* also for themes with colored paper */
+  }
+
   body {
     background: none;
   }

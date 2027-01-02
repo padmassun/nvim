@@ -1,0 +1,102 @@
+/*
+ * Catppuccin: https://github.com/catppuccin/catppuccin (MIT License). "Mocha" and "Latte".
+ * Some of the light colors are darker than in the original, to be readable as text.
+ */
+
+:root[data-theme="catppuccin"] {
+  --background: #eff1f5;
+  --text: #4c4f69;
+  --red: #c10e34;
+  --maroon: #af343f;
+  --peach: #a34007;
+  --yellow: #865511;
+  --green: #2c6d1d;
+  --teal: #11696e;
+  --sky: #02668e;
+  --sapphire: #156977;
+  --blue: #1a58d3;
+  --lavender: #4b59a7;
+  --mauve: #7d34dc;
+  --pink: #8c477a;
+  --comment: #5c5e6d;
+  --added: color-mix(in srgb, #40a02b 18%, #eff1f5);
+  --removed: color-mix(in srgb, #d20f39 18%, #eff1f5);
+  --code: #e6e9ef;
+  --word-code: #ccd0da;
+  --field: #ccd0da;
+  --panel: #e6e9ef;
+  --panel-text: #5c5f77;
+  --panel-border: #bcc0cc;
+  --panel-selected: #ccd0da;
+  --folder: #1a58d3;
+  --unsaved: #a34007;
+
+  --level-1: var(--red);
+  --level-2: var(--peach);
+  --level-3: var(--yellow);
+  --level-4: var(--green);
+  --level-5: var(--sapphire);
+  --level-6: var(--lavender);
+  --strong: var(--red);
+  --emphasis: var(--red);
+  --link: var(--lavender);
+  --link-line: var(--blue);
+  --marker: var(--sky);
+  --quote: var(--pink);
+  --rule: var(--pink);
+  --table-head: var(--blue);
+  --table-head-line: var(--blue);
+  --table-line: var(--lavender);
+  --word-code-text: var(--green);
+  --code-keyword: var(--mauve);
+  --code-definition: var(--mauve);
+  --code-function: var(--blue);
+  --code-class: var(--yellow);
+  --code-string: var(--green);
+  --code-builtin: var(--peach);
+  --code-type: var(--mauve);
+  --code-number: var(--peach);
+  --code-constant: var(--peach);
+  --code-parameter: var(--maroon);
+  --code-self: var(--red);
+  --code-decorator: var(--peach);
+  --code-property: var(--lavender);
+  --code-key: var(--lavender);
+  --code-tag: var(--blue);
+  --code-comment: var(--comment);
+  --code-documentation: var(--teal);
+  --accent: var(--blue);
+  --saved: var(--green);
+  --problem: var(--red);
+}
+
+@media screen {
+  :root[data-theme="catppuccin"][data-mode="dark"] {
+    --background: #1e1e2e;
+    --text: #cdd6f4;
+    --red: #f38ba8;
+    --maroon: #eba0ac;
+    --peach: #fab387;
+    --yellow: #f9e2af;
+    --green: #a6e3a1;
+    --teal: #94e2d5;
+    --sky: #89dceb;
+    --sapphire: #74c7ec;
+    --blue: #89b4fa;
+    --lavender: #b4befe;
+    --mauve: #cba6f7;
+    --pink: #f5c2e7;
+    --comment: #9399b2;
+    --added: color-mix(in srgb, #a6e3a1 18%, #1e1e2e);
+    --removed: color-mix(in srgb, #f38ba8 18%, #1e1e2e);
+    --code: #181825;
+    --word-code: #313244;
+    --field: #313244;
+    --panel: #181825;
+    --panel-text: #bac2de;
+    --panel-border: #45475a;
+    --panel-selected: #313244;
+    --folder: #89b4fa;
+    --unsaved: #fab387;
+  }
+}

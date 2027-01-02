@@ -1,0 +1,215 @@
+/*
+ * The text of the Markdown page (<Leader>m, lua/user/markdown_page.lua), like rendered Markdown in Neovim. The colors are
+ * in the folder "themes", and what is around the text is in page.css.
+ */
+
+/* The text: as wide as A4 on its side, which gives tables more room, and as long as the text. Printed pages are upright. */
+#page-ctn {
+  box-sizing: border-box;
+  width: 297mm;
+  max-width: 100%;
+}
+
+.markdown-body {
+  box-sizing: border-box;
+  min-height: 210mm;
+  padding: 32px 64px; /* the buttons of a table row are in it */
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, Carlito, Arial, sans-serif;
+  font-size: 11pt;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+
+.markdown-body * {
+  box-sizing: border-box;
+}
+
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+
+/* Headings, on a band in the color of their level */
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5,
+.markdown-body h6 {
+  margin: 16pt 0 6pt;
+  padding: 2pt 8pt;
+  color: var(--heading, var(--level)); /* a theme can have one color for all */
+  background: color-mix(in srgb, var(--level) 9.5%, var(--background));
+  border-left: 3pt solid var(--level);
+  font-size: 11pt;
+  font-weight: bold;
+  break-after: avoid;
+}
+
+.markdown-body h1 { --level: var(--level-1); font-size: 18pt; }
+.markdown-body h2 { --level: var(--level-2); font-size: 15pt; }
+.markdown-body h3 { --level: var(--level-3); font-size: 13pt; }
+.markdown-body h4 { --level: var(--level-4); }
+.markdown-body h5 { --level: var(--level-5); }
+.markdown-body h6 { --level: var(--level-6); }
+
+.markdown-body strong { color: var(--strong); }
+.markdown-body em { color: var(--emphasis); }
+
+.markdown-body .anchor {
+  display: none;
+}
+
+/* Text */
+.markdown-body p,
+.markdown-body ul,
+.markdown-body ol,
+.markdown-body dl,
+.markdown-body pre,
+.markdown-body table,
+.markdown-body blockquote {
+  margin: 0 0 8pt;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  padding-left: 0.5in;
+}
+
+.markdown-body li > ul,
+.markdown-body li > ol {
+  margin-bottom: 0;
+}
+
+.markdown-body li > p {
+  margin-bottom: 4pt;
+}
+
+.markdown-body .task-list-item {
+  list-style-type: none;
+}
+
+.markdown-body .task-list-item input {
+  margin: 0 0.4em 0 -1.4em;
+  vertical-align: middle;
+}
+
+.markdown-body a {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-color: var(--link-line);
+}
+
+.markdown-body li::marker {
+  color: var(--marker);
+}
+
+.markdown-body blockquote {
+  padding-left: 12pt;
+  color: var(--quote);
+  border-left: 2pt solid var(--quote);
+}
+
+.markdown-body hr {
+  margin: 12pt 0;
+  border: 0;
+  border-top: 0.75pt solid var(--rule);
+}
+
+.markdown-body img {
+  max-width: 100%;
+}
+
+/* Tables. Long paths wrap, so that wide ones stay on the page. */
+.markdown-body table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.markdown-body th,
+.markdown-body td {
+  padding: 2pt 5.4pt;
+  border: 0.75pt solid var(--table-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown-body td code {
+  overflow-wrap: anywhere; /* long paths, but not normal words */
+}
+
+.markdown-body th {
+  color: var(--table-head);
+  border-color: var(--table-head-line);
+}
+
+.markdown-body tr {
+  break-inside: avoid;
+}
+
+/* Code */
+.markdown-body code,
+.markdown-body kbd {
+  font-family: Consolas, "Cascadia Mono", "Liberation Mono", monospace;
+  font-size: 10pt;
+}
+
+/* Code within a text */
+.markdown-body :not(pre) > code {
+  padding: 0 3pt;
+  color: var(--word-code-text);
+  background: var(--word-code);
+  border-radius: 3pt;
+  box-decoration-break: clone; /* a box around each part when it wraps */
+  -webkit-box-decoration-break: clone;
+}
+
+.markdown-body a code {
+  color: inherit;
+}
+
+.markdown-body pre {
+  padding: 6pt;
+  background: var(--code);
+  white-space: pre-wrap;
+}
+
+/* The colors of code. "definition" and "documentation" are added in draw.js. */
+.hljs-comment, .hljs-quote { color: var(--code-comment); font-style: italic; }
+.documentation { color: var(--code-documentation); font-style: italic; }
+.hljs-keyword, .hljs-operator { color: var(--code-keyword); }
+.definition { color: var(--code-definition); }
+.hljs-title, .hljs-section, .hljs-selector-class, .hljs-selector-id { color: var(--code-function); }
+.hljs-title.class_ { color: var(--code-class); }
+.hljs-string, .hljs-regexp, .hljs-link { color: var(--code-string); }
+.hljs-built_in { color: var(--code-builtin); font-weight: bold; }
+.hljs-type { color: var(--code-type); font-weight: bold; }
+.hljs-number { color: var(--code-number); }
+.hljs-literal, .hljs-literal .hljs-keyword, .hljs-symbol, .hljs-bullet { color: var(--code-constant); }
+.hljs-params { color: var(--code-parameter); }
+.hljs-variable.language_ { color: var(--code-self); }
+.hljs-meta { color: var(--code-decorator); }
+.hljs-attr, .hljs-attribute { color: var(--code-property); }
+.language-json .hljs-attr { color: var(--code-key); }
+.hljs-tag, .hljs-name, .hljs-selector-tag { color: var(--code-tag); }
+.hljs-meta .hljs-string { color: var(--code-string); }
+.hljs-meta .hljs-keyword { color: var(--code-keyword); }
+.hljs-addition { background: var(--added); }
+.hljs-deletion { background: var(--removed); }
+
+/* Ctrl+P in the browser: only the text, on white paper */
+@page {
+  size: A4;
+  margin: 25.4mm;
+}
+
+@media print {
+  #page-ctn {
+    width: auto;
+  }
+
+  .markdown-body {
+    min-height: 0;
+    padding: 0;
+  }
+}

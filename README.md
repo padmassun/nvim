@@ -162,7 +162,7 @@ backup before a change, and adds:
   and Python environments. It does nothing in folders with more than 50,000 files or 1 GB. In a folder with
   several Git repositories, that limit counts for each of them, and files that Git ignores are left out.
 - The hook `record_plan.py`: saves a version of Claude's plan before each question, in `~/.cache/claude-plans`, for `<Leader>ap`.
-  A plan with the line ``**Copy:** `~/project/plans/name.md` `` is also written to that file.
+  A plan with the line ``**Copy:** `~/project/plans/name.md` `` is also written to that file; `plans/subject/name.md` works too.
 - The hook `notify.py`: a desktop notification and the terminal bell when Claude is done or waits for an answer
   (see "Notifications" below).
 - The status line `statusline.py`: model, context and usage limits, in Claude and in Neovim's status line.
@@ -290,7 +290,7 @@ The letter after `<Leader>` says what the keys are for: **a** is for *A*I (Claud
 | `Tab`, `Shift+Tab` on a selection | Indent, unindent it. It stays selected |
 | `q` in help, error lists and `:checkhealth` | Close the window |
 | `<Leader>u` and `w`, `s`, `n`, `g`, `r`, `h`, `d`, `a`, `m` | Switch on or off: line wrap, spell check, relative line numbers, indent lines, marked words, type hints, error messages, auto-close brackets, rendered Markdown |
-| `<Leader>m` in a Markdown file | Open it in the browser as a page that looks like a Word document, to fill in tables and edit it. See [Markdown in the browser](#markdown-in-the-browser) |
+| `<Leader>m` in a Markdown file | Open it in the browser as a page, to fill in tables and edit it. See [Markdown in the browser](#markdown-in-the-browser) |
 | `z1` to `z7`, `zR`, `zM` | Fold one level, open all folds, close all folds |
 
 Deleting with `d`, `D` and `C` does not change what you copied. `x` and `X` cut to the system clipboard.
@@ -329,14 +329,15 @@ needs no other program: Neovim is the web server, and the libraries are in `mark
 | `Ctrl+S`, `Ctrl+Z`, `Ctrl+Y` | Save the file, undo, redo |
 | `Ctrl`+click a link | Open it, also another Markdown file of the project |
 | The files on the left | Open another file. `●` has unsaved changes, `☰` hides the list |
-| `☾` or `☀` | Dark or light page. It starts as your system, and remembers what you choose. Prints are always light |
+| The menu at the top, `☾` or `☀` | Choose a theme (Brogrammer, Tokyo Night, Catppuccin, Word) and its dark or light colors. It remembers both. Prints are always light |
 | `Ctrl+P` | Print it, or save a PDF |
 
 - Changes appear at once on both sides, also when they are not saved: what you type in Neovim is on the page, and what
   you fill in on the page can be undone with `u` in Neovim.
 - At the first change of a file, the page asks whether to change this file or a new copy with the date in its name.
 - The page only works while that Neovim is open, and only on this computer.
-- The look of the text is in `markdown/word.css`, and the colors are in `markdown/colors.css`. To test a change: `node markdown/test/edits_test.js` and
+- Each theme is a file in `markdown/themes/`. Dark Brogrammer has the colors of `lua/user/brogrammer_colors.lua`. For another
+  one, also add its name in `page.html` and `theme.js`. The look of the text is in `markdown/text.css`. To test a change: `node markdown/test/edits_test.js` and
   `nvim --clean --headless -l markdown/test/server_test.lua`.
 
 ## Working on several projects

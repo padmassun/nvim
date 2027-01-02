@@ -6,9 +6,13 @@
     <title>Markdown</title>
     <link rel="icon" href="data:,">
     <script src="assets/theme.js"></script>
-    <link rel="stylesheet" href="assets/colors.css">
-    <link rel="stylesheet" href="assets/word.css">
+    <link rel="stylesheet" href="assets/theme-colors.css">
+    <link rel="stylesheet" href="assets/text.css">
     <link rel="stylesheet" href="assets/page.css">
+    <link rel="stylesheet" href="assets/themes/brogrammer.css">
+    <link rel="stylesheet" href="assets/themes/tokyonight.css">
+    <link rel="stylesheet" href="assets/themes/catppuccin.css">
+    <link rel="stylesheet" href="assets/themes/word.css">
     <script defer src="assets/libraries/markdown-it/markdown-it.min.js"></script>
     <script defer src="assets/libraries/highlight/highlight.min.js"></script>
     <script defer src="assets/libraries/highlight/powershell.min.js"></script>
@@ -21,7 +25,13 @@
       <button id="page-tree-button" title="Show or hide the files">☰</button>
       <span id="page-name"></span>
       <span id="page-state" role="status"></span>
-      <button id="page-theme"></button>
+      <select id="page-theme" title="Theme">
+        <option value="brogrammer">Brogrammer</option>
+        <option value="tokyonight">Tokyo Night</option>
+        <option value="catppuccin">Catppuccin</option>
+        <option value="word">Word</option>
+      </select>
+      <button id="page-mode"></button>
       <button id="page-save" title="Ctrl+S">Save</button>
     </header>
     <nav id="page-tree" aria-label="Files"></nav>

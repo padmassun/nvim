@@ -1,0 +1,166 @@
+/*
+ * The look of a new Word document: a sheet of paper on a gray desk. Code has the colors of Visual Studio.
+ */
+
+:root[data-theme="word"] {
+  --background: #fff;
+  --text: #000;
+  --desk: #e6e6e6;
+  --line: #bfbfbf;
+  --grid: #000;
+  --heading: #2f5496;
+  --small-heading: #1f3763;
+  --table-head-paper: #d9e2f3;
+  --link: #0563c1;
+  --quote: #404040;
+  --code: #f2f2f2;
+  --word-code: #fbeff3;
+  --word-code-text: #a3154a;
+  --word-code-line: #e6c3cf;
+  --added: #dafbe1;
+  --removed: #ffebe9;
+  --field: #fffbe6;
+  --panel: #f7f7f7;
+  --panel-text: #222;
+  --panel-border: #ccc;
+  --panel-selected: #dbe5f1;
+  --folder: #222;
+  --unsaved: #c55a11;
+  --accent: #2b579a;
+  --saved: #fff;
+  --problem: #c00000;
+  --bar: #2b579a;
+  --code-keyword: #0000ff;
+  --code-definition: #0000ff;
+  --code-function: #795e26;
+  --code-class: #267f99;
+  --code-string: #a31515;
+  --code-builtin: #0000ff;
+  --code-type: #267f99;
+  --code-number: #098658;
+  --code-constant: #0000ff;
+  --code-parameter: inherit;
+  --code-self: #001080;
+  --code-decorator: #af00db;
+  --code-property: #001080;
+  --code-key: #001080;
+  --code-tag: #0000ff;
+  --code-comment: #008000;
+  --code-documentation: #a31515;
+
+  --strong: inherit;
+  --emphasis: inherit;
+  --marker: inherit;
+  --link-line: var(--link);
+  --rule: var(--line);
+  --table-head: inherit;
+  --table-head-line: var(--grid);
+  --table-line: var(--grid);
+}
+
+@media screen {
+  :root[data-theme="word"][data-mode="dark"] {
+    --background: #252526;
+    --text: #d4d4d4;
+    --desk: #181818;
+    --line: #555;
+    --grid: #6e6e6e;
+    --heading: #8ab4f0;
+    --small-heading: #a9c7f5;
+    --table-head-paper: #2f3e57;
+    --link: #6cb2ff;
+    --quote: #b0b0b0;
+    --code: #1e1e1e;
+    --word-code: #3a2e2b;
+    --word-code-text: #f2a58c;
+    --word-code-line: #5e4840;
+    --added: #1f4428;
+    --removed: #5a2224;
+    --field: #3a3520;
+    --panel: #1f1f1f;
+    --panel-text: #ccc;
+    --panel-border: #444;
+    --panel-selected: #2f3e57;
+    --folder: #ccc;
+    --unsaved: #f0a35e;
+    --accent: #6ea0e8;
+    --problem: #ff7b72;
+    --bar: #26456f;
+    --code-keyword: #569cd6;
+    --code-definition: #569cd6;
+    --code-function: #dcdcaa;
+    --code-class: #4ec9b0;
+    --code-string: #ce9178;
+    --code-builtin: #569cd6;
+    --code-type: #4ec9b0;
+    --code-number: #b5cea8;
+    --code-constant: #569cd6;
+    --code-self: #9cdcfe;
+    --code-decorator: #c586c0;
+    --code-property: #9cdcfe;
+    --code-key: #9cdcfe;
+    --code-tag: #569cd6;
+    --code-comment: #6a9955;
+    --code-documentation: #ce9178;
+  }
+}
+
+:root[data-theme="word"] {
+  .markdown-body {
+    font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif;
+    line-height: 1.15;
+  }
+
+  .markdown-body :is(h1, h2, h3, h4, h5, h6) {
+    margin: 12pt 0 4pt;
+    padding: 0;
+    background: none;
+    border: 0;
+    font-family: "Calibri Light", Calibri, Carlito, "Segoe UI", Arial, sans-serif;
+    font-weight: normal;
+  }
+
+  .markdown-body h1 { margin-top: 18pt; font-size: 20pt; }
+  .markdown-body h2 { font-size: 16pt; }
+  .markdown-body h3 { font-size: 13pt; }
+  .markdown-body h4 { font-style: italic; }
+  .markdown-body :is(h3, h6) { color: var(--small-heading); }
+
+  .markdown-body blockquote { border-color: var(--line); }
+  .markdown-body :is(th, td) { border-width: 0.5pt; }
+  .markdown-body th { background: var(--table-head-paper); }
+  .markdown-body pre { border: 0.5pt solid var(--line); }
+  .markdown-body :not(pre) > code { border: 0.5pt solid var(--word-code-line); }
+  .hljs-comment, .documentation { font-style: normal; }
+  .hljs-built_in, .hljs-type { font-weight: normal; }
+
+  #page-bar {
+    color: #fff;
+    background: var(--bar);
+    border: 0;
+  }
+
+  #page-bar :is(button, select) { border-color: #ffffff80; }
+  #page-bar :is(button, select):hover:enabled { background: #ffffff30; }
+
+  #page-state.unsaved {
+    padding: 2px 8px;
+    color: #000;
+    background: #ffd966;
+    border-radius: 3px;
+  }
+}
+
+@media screen {
+  :root[data-theme="word"] {
+    body { background: var(--desk); }
+    main { padding: 24px 0; }
+
+    .markdown-body {
+      min-height: 210mm;
+      padding: 25.4mm;
+      background: var(--background);
+      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.4);
+    }
+  }
+}

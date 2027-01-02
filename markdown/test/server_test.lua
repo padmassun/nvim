@@ -153,6 +153,12 @@ same("the page", status, 200)
 check("the page has its content", body:find 'id="page%-text"' ~= nil)
 check("no scripts from the text", head:find("script-src 'self';", 1, true) ~= nil)
 same("an asset", get "assets/page.js", 200)
+status, body = get "assets/theme-colors.css"
+check(
+  "the colors of the theme",
+  body:find("--theme-red: " .. require("user.brogrammer_colors").red .. ";", 1, true),
+  body
+)
 same("a font", get "assets/libraries/katex/fonts/KaTeX_Main-Regular.woff2", 200)
 same("no asset outside", get "assets/../lua/user/markdown_page.lua", 404)
 same("no asset outside, encoded", get "assets/%2e%2e/init.lua", 404)
